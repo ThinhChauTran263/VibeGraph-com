@@ -10,12 +10,22 @@ import type { SidebarTab } from '@/types/vibegraph'
 const store = useStudioStore()
 const isResizing = ref(false)
 const sidebarEl = ref<HTMLElement | null>(null)
+let resizeRafId: number | null = null
+let pendingSidebarWidth: number | null = null
 
 const tabs: Array<{ id: SidebarTab; label: string }> = [
   { id: 'explorer', label: 'Explorer' },
   { id: 'filters', label: 'Filters' },
   { id: 'flows', label: 'Flows' },
 ]
+
+function flushPendingSidebarWidth() {
+  resizeRafId = null
+  if (pendingSidebarWidth !== null) {
+    store.setSidebarWidth(pendingSidebarWidth, false)
+    pendingSidebarWidth = null
+  }
+}
 
 function onResizeStart(e: PointerEvent) {
   isResizing.value = true
@@ -28,16 +38,37 @@ function onResizeStart(e: PointerEvent) {
 function onResizeMove(e: PointerEvent) {
   if (!isResizing.value || !sidebarEl.value) return
   const left = sidebarEl.value.getBoundingClientRect().left
-  store.setSidebarWidth(e.clientX - left)
+  pendingSidebarWidth = e.clientX - left
+  if (typeof requestAnimationFrame === 'function') {
+    if (resizeRafId === null) {
+      resizeRafId = requestAnimationFrame(flushPendingSidebarWidth)
+    }
+  } else {
+    flushPendingSidebarWidth()
+  }
 }
 
 function onResizeEnd() {
+  if (resizeRafId !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(resizeRafId)
+    resizeRafId = null
+  }
+  if (pendingSidebarWidth !== null) {
+    store.setSidebarWidth(pendingSidebarWidth, true)
+    pendingSidebarWidth = null
+  } else {
+    store.setSidebarWidth(store.sidebarWidth, true)
+  }
   isResizing.value = false
   window.removeEventListener('pointermove', onResizeMove)
   window.removeEventListener('pointerup', onResizeEnd)
 }
 
 onUnmounted(() => {
+  if (resizeRafId !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(resizeRafId)
+    resizeRafId = null
+  }
   window.removeEventListener('pointermove', onResizeMove)
   window.removeEventListener('pointerup', onResizeEnd)
 })

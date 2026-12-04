@@ -163,7 +163,8 @@ export function createGlResources(canvas: HTMLCanvasElement): GlResources | null
   let gl: WebGL2RenderingContext | null = null
   try {
     gl = canvas.getContext('webgl2', {
-      alpha: false,
+      alpha: true,
+      premultipliedAlpha: true,
       antialias: false,
       depth: false,
       stencil: false,

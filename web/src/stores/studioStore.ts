@@ -225,9 +225,12 @@ export const useStudioStore = defineStore('vibegraph-studio', () => {
   let detachEmbedBridge: (() => void) | null = null
   let detachVisibilityListener: (() => void) | null = null
 
-  function setSidebarWidth(px: number): void {
+  function setSidebarWidth(px: number, persist = true): void {
     const clamped = Math.min(420, Math.max(232, Math.round(px)))
-    sidebarWidth.value = clamped
+    if (sidebarWidth.value !== clamped) {
+      sidebarWidth.value = clamped
+    }
+    if (!persist) return
     try {
       localStorage.setItem(SIDEBAR_WIDTH_KEY, String(clamped))
     } catch {
@@ -253,8 +256,8 @@ export const useStudioStore = defineStore('vibegraph-studio', () => {
 
   const canvasMode = ref<CanvasLayoutMode>('d3-collide')
   const userPinnedCanvasMode = ref<boolean>(false)
-  const graphLayoutMode = ref<GraphLayoutMode>('galaxy')
-  let galaxyAutoEnabledHulls = true
+  const graphLayoutMode = ref<GraphLayoutMode>('obsidian')
+  let galaxyAutoEnabledHulls = false
   const elkDirection = ref<ElkDirection>('RIGHT')
   const elkGroupBy = ref<ElkGroupBy>('layer')
   const graphScope = ref<'global' | 'local'>('global')
@@ -307,7 +310,7 @@ export const useStudioStore = defineStore('vibegraph-studio', () => {
   })
 
   const colorMode = ref<CanvasColorMode>('kind')
-  const showClusterHulls = ref<boolean>(true)
+  const showClusterHulls = ref<boolean>(false)
   const showEdgeLabels = ref<boolean>(true)
   const showNodeKindOnEdges = ref<boolean>(true)
   const showArrows = ref<boolean>(false)

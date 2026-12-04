@@ -194,7 +194,7 @@ export class HiDpiLabelOverlay {
     }
 
     let visibleLabels = 0
-    const layoutMode = scene.layoutMode ?? 'organic'
+    const layoutMode = scene.layoutMode ?? 'obsidian'
 
     // 1. Chord / Holten Edge Bundling: sleek outer perimeter directory arcs & radial labels
     if (layoutMode === 'chord' && scene.clusters.length > 0) {

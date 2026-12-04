@@ -603,8 +603,8 @@ export interface TaintExplainReport {
 export type StudioTheme = 'dark' | 'light'
 export type CanvasLayoutMode = 'elk' | 'd3-collide' | 'ngraph-hybrid' | 'uml'
 export type GraphLayoutMode =
-  | 'galaxy'
   | 'obsidian'
+  | 'galaxy'
   | 'cosmograph'
   | 'organic'
   | 'chord'
@@ -624,17 +624,17 @@ export interface GraphLayoutModeMeta {
 
 export const GRAPH_LAYOUT_MODES: readonly GraphLayoutModeMeta[] = [
   {
-    id: 'galaxy',
-    label: 'Galaxy',
-    shortLabel: 'Galaxy',
-    subtitle: 'Community star-systems & halos (Default)',
-    group: 'organic-physics',
-  },
-  {
     id: 'obsidian',
     label: 'Obsidian',
     shortLabel: 'Obsidian',
-    subtitle: 'Cohesive Verlet star-constellation',
+    subtitle: 'Cohesive Verlet star-constellation (Default)',
+    group: 'organic-physics',
+  },
+  {
+    id: 'galaxy',
+    label: 'Galaxy',
+    shortLabel: 'Galaxy',
+    subtitle: 'Community star-systems & halos',
     group: 'organic-physics',
   },
   {

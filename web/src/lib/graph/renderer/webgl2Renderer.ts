@@ -78,7 +78,7 @@ export class WebGL2GraphRenderer {
   private reducedMotion = false
   private lastPackedCurved = true
   private lastPackedArrows = false
-  private lastPackedLayoutMode: GraphLayoutMode = 'galaxy'
+  private lastPackedLayoutMode: GraphLayoutMode = 'obsidian'
   private lastOverviewAlpha = 0.25
   private usingBundledSplines = false
   private lastScene: GraphSceneData | null = null
@@ -207,7 +207,7 @@ export class WebGL2GraphRenderer {
     visual: EvaluatedVisualBuffers,
     blend: number,
   ): void {
-    const activeLayoutMode: GraphLayoutMode = scene.layoutMode ?? 'galaxy'
+    const activeLayoutMode: GraphLayoutMode = scene.layoutMode ?? 'obsidian'
     this.lastPackedCurved = state.showCurvedEdges
     this.lastPackedArrows = state.showArrows
     this.lastPackedLayoutMode = activeLayoutMode
@@ -640,7 +640,7 @@ export class WebGL2GraphRenderer {
   }
 
   render(camera: GraphCamera, state: GraphVisualState, nowMs: number): void {
-    const activeLayoutMode: GraphLayoutMode = this.lastScene?.layoutMode ?? 'galaxy'
+    const activeLayoutMode: GraphLayoutMode = this.lastScene?.layoutMode ?? 'obsidian'
     if (
       this.lastScene &&
       this.lastVisual &&
@@ -696,7 +696,7 @@ export class WebGL2GraphRenderer {
     const maxNodeR = MAX_NODE_SCREEN_RADIUS_PX * Math.min(1.5, Math.max(0.6, nodeScale))
     const timeSec = (nowMs * 0.001) % 3600
 
-    const activeLayoutMode: GraphLayoutMode = this.lastScene?.layoutMode ?? 'galaxy'
+    const activeLayoutMode: GraphLayoutMode = this.lastScene?.layoutMode ?? 'obsidian'
     const isGalaxyMode = activeLayoutMode === 'galaxy'
     const isLayeredMode = activeLayoutMode === 'layered'
     const hullFadeZoomCap = isLayeredMode ? 1.35 : isGalaxyMode ? 1.25 : 0.48
@@ -838,7 +838,7 @@ export class WebGL2GraphRenderer {
 
       if (useCosmographAdditiveEdges) {
         // Signature cosmos.gl additive filament glow for dark-mode cosmic silk corridors
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE)
+        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE)
       }
 
       if (this.fgEdgeCount > 0) {
@@ -886,7 +886,7 @@ export class WebGL2GraphRenderer {
 
     // Signature Cosmograph Additive Analytical Gaussian Star-Halo Glow Pass right before SDF cores
     if (isCosmographDark && this.fgNodeCount > 0) {
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE)
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE)
       gl.useProgram(res.nodeGlowProg)
       gl.uniform2f(res.nodeGlowU.camCenter, camera.x, camera.y)
       gl.uniform1f(res.nodeGlowU.zoom, camera.zoom)

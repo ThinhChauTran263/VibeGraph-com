@@ -249,12 +249,12 @@ onUnmounted(() => {
         role="dialog"
         aria-modal="true"
         :aria-label="`Source code for ${target.name}`"
-        class="fixed inset-0 z-[100] flex items-center justify-center bg-[#05070B]/72 p-0 backdrop-blur-[4px] md:p-5"
+        class="fixed inset-0 z-[100] flex items-center justify-center bg-transparent p-0 md:p-5"
         @click.self="closeModal"
       >
         <div
-          class="flex h-full w-full flex-col overflow-hidden border-[var(--vg-border-default)] bg-[var(--vg-surface-1)] md:h-[min(84vh,780px)] md:w-[min(980px,94vw)] md:rounded-[12px] md:border"
-          style="box-shadow: var(--vg-shadow-float)"
+          class="flex h-full w-full flex-col overflow-hidden border-[var(--vg-border-strong)] bg-[var(--vg-surface-1)] md:h-[min(84vh,780px)] md:w-[min(980px,94vw)] md:rounded-[12px] md:border"
+          style="box-shadow: 0 20px 60px rgba(0, 0, 0, 0.22), 0 0 0 1px var(--vg-border-default)"
         >
           <!-- Modal Header -->
           <header

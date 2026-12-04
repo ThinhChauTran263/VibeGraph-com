@@ -54,7 +54,7 @@ if (isDedicatedWorker) {
       nodes: msg.nodes,
       edges: msg.edges,
       clusters: msg.clusters,
-      mode: msg.layoutMode ?? 'galaxy',
+      mode: msg.layoutMode ?? 'obsidian',
     })
     const response: GraphLayoutWorkerResponse = {
       type: 'done',

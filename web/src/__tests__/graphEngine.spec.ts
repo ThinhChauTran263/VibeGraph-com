@@ -1095,9 +1095,9 @@ describe('VibeGraph Non-FA2 20k+ Graph Engine', () => {
   })
 
   it('defaults showArrows to false, uses v12-calibrated-eight mode-keyed cache, and separates parallel edges cleanly in Straight & Curved modes', () => {
-    // 1. Default visual state has NO arrowheads, showClusterHulls true, and bumped v12 cache version
+    // 1. Default visual state has NO arrowheads, showClusterHulls false for default Obsidian, and bumped v12 cache version
     expect(DEFAULT_GRAPH_VISUAL_STATE.showArrows).toBe(false)
-    expect(DEFAULT_GRAPH_VISUAL_STATE.showClusterHulls).toBe(true)
+    expect(DEFAULT_GRAPH_VISUAL_STATE.showClusterHulls).toBe(false)
     expect(LAYOUT_CACHE_VERSION).toBe('v12-calibrated-eight')
     for (const mode of ALL_GRAPH_LAYOUT_MODES) {
       expect(buildLayoutCacheKey('fp_1', mode)).toBe(`fp_1:${mode}`)
@@ -1377,7 +1377,7 @@ describe('VibeGraph Non-FA2 20k+ Graph Engine', () => {
     expect(qfx[4]).toBe(0)
     expect(qfy[4]).toBe(0)
 
-    // Verify live mode switching across all 8 modes in useGraphEngine (default = 'galaxy') + stale hover clearing + sync LRU cache hit
+    // Verify live mode switching across all 8 modes in useGraphEngine (default = 'obsidian') + stale hover clearing + sync LRU cache hit
     const small = generateSyntheticCodeGraph(90)
     const seenAlgorithms: string[] = []
     const hoverClears: Array<string | null> = []
@@ -1397,19 +1397,19 @@ describe('VibeGraph Non-FA2 20k+ Graph Engine', () => {
       },
     })
     const wrapper = mount(Host, { attachTo: document.body })
-    expect(engineRef!.getLayoutMode()).toBe('galaxy')
+    expect(engineRef!.getLayoutMode()).toBe('obsidian')
 
     engineRef!.setGraph(small.nodes, small.edges, small.clusters)
     await flushPromises()
     await new Promise((r) => setTimeout(r, 20))
     expect(engineRef!.getMetrics().overlapPairs).toBe(0)
-    expect(engineRef!.getMetrics().layoutMode).toBe('galaxy')
-    expect(seenAlgorithms).toContain(getLayoutAlgorithmName('galaxy'))
+    expect(engineRef!.getMetrics().layoutMode).toBe('obsidian')
+    expect(seenAlgorithms).toContain(getLayoutAlgorithmName('obsidian'))
 
     // Simulate stale hover before switching layout mode -> MUST emit onNodeHover(null)
     engineRef!.setVisualState({ hoveredNodeId: small.nodes[0].id })
     hoverClears.length = 0
-    for (const mode of modes.filter((m) => m !== 'galaxy')) {
+    for (const mode of modes.filter((m) => m !== 'obsidian')) {
       engineRef!.setLayoutMode(mode)
       expect(hoverClears[hoverClears.length - 1]).toBeNull()
       await flushPromises()
@@ -1420,10 +1420,10 @@ describe('VibeGraph Non-FA2 20k+ Graph Engine', () => {
       expect(seenAlgorithms).toContain(getLayoutAlgorithmName(mode))
     }
 
-    // Switching back to cached 'galaxy' hits in-memory LRU synchronously (< 1ms)
-    engineRef!.setLayoutMode('galaxy')
+    // Switching back to cached 'obsidian' hits in-memory LRU synchronously (< 1ms)
+    engineRef!.setLayoutMode('obsidian')
     expect(engineRef!.layoutRunning.value).toBe(false)
-    expect(engineRef!.getMetrics().layoutMode).toBe('galaxy')
+    expect(engineRef!.getMetrics().layoutMode).toBe('obsidian')
     expect(engineRef!.getMetrics().overlapPairs).toBe(0)
 
     wrapper.unmount()

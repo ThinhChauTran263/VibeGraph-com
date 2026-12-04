@@ -65,7 +65,7 @@ export function createHierarchicalLayoutRunner(): HierarchicalLayoutRunner {
   }
 
   return {
-    run(nodes, edges, clusters, layoutMode = 'galaxy') {
+    run(nodes, edges, clusters, layoutMode = 'obsidian') {
       const requestId = ++latestRequestId
       settlePending(null)
 

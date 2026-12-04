@@ -176,7 +176,11 @@ describe('UX Polish, Zoom Label Visibility, Focus Exit & Custom Controls', () =>
     await flushPromises()
     await nextTick()
     expect(store.sourceViewerNode?.file_path).toBe(node.file_path)
-    expect(document.body.querySelector('[data-testid="code-viewer-modal"]')).not.toBeNull()
+    const codeModalEl = document.body.querySelector('[data-testid="code-viewer-modal"]')
+    expect(codeModalEl).not.toBeNull()
+    expect(codeModalEl?.className).toContain('bg-transparent')
+    expect(codeModalEl?.className).not.toContain('backdrop-blur')
+    expect(codeModalEl?.className).not.toContain('bg-[#05070B]')
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await nextTick()
     expect(store.sourceViewerNode).toBeNull()
@@ -604,22 +608,22 @@ describe('UX Polish, Zoom Label Visibility, Focus Exit & Custom Controls', () =>
     dockWrapper.unmount()
   })
 
-  it('defaults graphLayoutMode to galaxy with cluster hulls enabled and switches all 8 grouped presets via toolbar picker, L hotkey, and CanvasSettingsPopover', async () => {
+  it('defaults graphLayoutMode to obsidian with cluster hulls off and switches all 8 grouped presets via toolbar picker, L hotkey, and CanvasSettingsPopover', async () => {
     const store = useStudioStore()
-    expect(store.graphLayoutMode).toBe('galaxy')
-    expect(store.showClusterHulls).toBe(true)
+    expect(store.graphLayoutMode).toBe('obsidian')
+    expect(store.showClusterHulls).toBe(false)
 
     const canvasWrapper = mount(CpgGraphCanvas, { attachTo: document.body })
     await flushPromises()
     await nextTick()
 
     const trigger = canvasWrapper.get('[data-testid="layout-picker-trigger"]')
-    expect(trigger.text()).toContain('Galaxy')
+    expect(trigger.text()).toContain('Obsidian')
     expect(trigger.attributes('aria-expanded')).toBe('false')
     expect(
       (window as unknown as { __vibegraph_graph_qa?: { layoutMode?: string } }).__vibegraph_graph_qa
         ?.layoutMode,
-    ).toBe('galaxy')
+    ).toBe('obsidian')
 
     // Open <Teleport> layout picker popover and verify both group headings + all 8 modes in order
     await trigger.trigger('click')
@@ -628,10 +632,10 @@ describe('UX Polish, Zoom Label Visibility, Focus Exit & Custom Controls', () =>
     expect(popover).not.toBeNull()
     expect(popover?.textContent).toContain('Organic & Physics')
     expect(popover?.textContent).toContain('Structural & Geometric')
-    expect(popover?.textContent).toContain('Galaxy')
-    expect(popover?.textContent).toContain('Community star-systems & halos (Default)')
     expect(popover?.textContent).toContain('Obsidian')
-    expect(popover?.textContent).toContain('Cohesive Verlet star-constellation')
+    expect(popover?.textContent).toContain('Cohesive Verlet star-constellation (Default)')
+    expect(popover?.textContent).toContain('Galaxy')
+    expect(popover?.textContent).toContain('Community star-systems & halos')
     expect(popover?.textContent).toContain('Cosmograph')
     expect(popover?.textContent).toContain('Glowing additive filament nebula')
     expect(popover?.textContent).toContain('Yifan Hu (sfdp)')
@@ -648,8 +652,8 @@ describe('UX Polish, Zoom Label Visibility, Focus Exit & Custom Controls', () =>
       popover!.querySelectorAll<HTMLButtonElement>('button[role="option"]'),
     ).map((el) => el.dataset.testid)
     expect(optionIds).toEqual([
-      'layout-picker-option-galaxy',
       'layout-picker-option-obsidian',
+      'layout-picker-option-galaxy',
       'layout-picker-option-cosmograph',
       'layout-picker-option-organic',
       'layout-picker-option-chord',
@@ -658,7 +662,7 @@ describe('UX Polish, Zoom Label Visibility, Focus Exit & Custom Controls', () =>
       'layout-picker-option-layered',
     ])
 
-    // Switching away from default Galaxy to Edge Bundling turns off auto-enabled hulls & clears stale hover
+    // Switching from default Obsidian to Edge Bundling keeps hulls off & clears stale hover
     store.hoveredNodeId = DEMO_GRAPH_SNAPSHOT.nodes[0]!.id
     store.hoveredRelation = {
       edgeId: 'stale-edge',
@@ -680,7 +684,7 @@ describe('UX Polish, Zoom Label Visibility, Focus Exit & Custom Controls', () =>
         ?.layoutMode,
     ).toBe('chord')
 
-    // Switching back to Galaxy via popover re-enables soft cluster halos automatically
+    // Switching to Galaxy via popover enables soft cluster halos automatically
     await trigger.trigger('click')
     await nextTick()
     ;(
@@ -725,18 +729,18 @@ describe('UX Polish, Zoom Label Visibility, Focus Exit & Custom Controls', () =>
     expect(document.body.querySelector('[data-testid="layout-picker-popover"]')).toBeNull()
     expect(store.selectedNodeId).toBe(DEMO_GRAPH_SNAPSHOT.nodes[0]!.id)
 
-    // Hotkey L cycles cleanly through all 8 modes starting from Galaxy in catalog order
-    store.setGraphLayoutMode('galaxy')
-    expect(store.showClusterHulls).toBe(true)
+    // Hotkey L cycles cleanly through all 8 modes starting from Obsidian in catalog order
+    store.setGraphLayoutMode('obsidian')
+    expect(store.showClusterHulls).toBe(false)
     const expectedCycle = [
-      'obsidian',
+      'galaxy',
       'cosmograph',
       'organic',
       'chord',
       'radial',
       'concentric',
       'layered',
-      'galaxy',
+      'obsidian',
     ] as const
     for (const expectedMode of expectedCycle) {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'l' }))
@@ -747,11 +751,11 @@ describe('UX Polish, Zoom Label Visibility, Focus Exit & Custom Controls', () =>
 
     canvasWrapper.unmount()
 
-    // CanvasSettingsPopover renders all 8 synced presets under the 2 headings with Galaxy active
+    // CanvasSettingsPopover renders all 8 synced presets under the 2 headings with Obsidian active
     const settingsWrapper = mount(CanvasSettingsPopover, { props: { availableKinds: ['class', 'method'] } })
     expect(settingsWrapper.text()).toContain('Organic & Physics')
     expect(settingsWrapper.text()).toContain('Structural & Geometric')
-    expect(settingsWrapper.get('[data-testid="layout-mode-galaxy"]').attributes('aria-pressed')).toBe(
+    expect(settingsWrapper.get('[data-testid="layout-mode-obsidian"]').attributes('aria-pressed')).toBe(
       'true',
     )
     const chordSettingsBtn = settingsWrapper.get('[data-testid="layout-mode-chord"]')
@@ -760,8 +764,8 @@ describe('UX Polish, Zoom Label Visibility, Focus Exit & Custom Controls', () =>
     expect(chordSettingsBtn.attributes('title')).toContain('β=0.85')
 
     const allModes = [
-      'galaxy',
       'obsidian',
+      'galaxy',
       'cosmograph',
       'organic',
       'chord',
@@ -775,9 +779,9 @@ describe('UX Polish, Zoom Label Visibility, Focus Exit & Custom Controls', () =>
       expect(store.graphLayoutMode).toBe(mode)
       expect(btn.attributes('aria-pressed')).toBe('true')
     }
-    await settingsWrapper.get('[data-testid="layout-mode-galaxy"]').trigger('click')
-    expect(store.graphLayoutMode).toBe('galaxy')
-    expect(store.showClusterHulls).toBe(true)
+    await settingsWrapper.get('[data-testid="layout-mode-obsidian"]').trigger('click')
+    expect(store.graphLayoutMode).toBe('obsidian')
+    expect(store.showClusterHulls).toBe(false)
 
     // Existing controls remain intact and directional arrowheads stay OFF by default
     expect(settingsWrapper.find('[data-testid="edge-style-straight"]').exists()).toBe(true)

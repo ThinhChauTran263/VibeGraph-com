@@ -65,7 +65,7 @@ export const DEFAULT_GRAPH_VISUAL_STATE: GraphVisualState = {
   showNodeKindOnEdges: true,
   showCurvedEdges: true,
   showArrows: false,
-  showClusterHulls: true,
+  showClusterHulls: false,
   alwaysShowNodeLabels: false,
   flowPulseEnabled: false,
   nodeSizeScale: 1.0,
@@ -81,8 +81,8 @@ const OVERLAY_OR_UNIFORM_ONLY_KEYS: ReadonlySet<string> = new Set([
 ])
 
 const PREWARM_MODE_ORDER: readonly GraphLayoutMode[] = [
-  'galaxy',
   'obsidian',
+  'galaxy',
   'cosmograph',
   'organic',
   'chord',
@@ -105,7 +105,7 @@ export function useGraphEngine(
   callbacks: GraphEngineCallbacks = {},
 ): UseGraphEngineReturn {
   const layoutRunning = shallowRef(false)
-  const layoutMode = shallowRef<GraphLayoutMode>('galaxy')
+  const layoutMode = shallowRef<GraphLayoutMode>('obsidian')
   const rendererMode = shallowRef<GraphRendererMode>('headless')
   const metrics = shallowRef<GraphQaMetrics>({
     nodeCount: 0,
@@ -123,7 +123,7 @@ export function useGraphEngine(
     collidingLabels: 0,
     zoom: 1,
     rendererMode: 'headless',
-    layoutMode: 'galaxy',
+    layoutMode: 'obsidian',
   })
 
   const camera = new GraphCamera()
@@ -327,6 +327,9 @@ export function useGraphEngine(
     labelOverlay = new HiDpiLabelOverlay(labelCanvas)
     runner = createHierarchicalLayoutRunner()
 
+    lastResizeW = 0
+    lastResizeH = 0
+    lastResizeDpr = 0
     resize()
     if (typeof ResizeObserver !== 'undefined') {
       resizeObserver?.disconnect()
@@ -380,16 +383,31 @@ export function useGraphEngine(
     return true
   }
 
+  let lastResizeW = 0
+  let lastResizeH = 0
+  let lastResizeDpr = 0
+
   function resize(): void {
     const host = containerRef.value
     if (!host) return
     const w = Math.max(1, host.clientWidth || 800)
     const h = Math.max(1, host.clientHeight || 600)
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1
+    if (w === lastResizeW && h === lastResizeH && dpr === lastResizeDpr) return
+    lastResizeW = w
+    lastResizeH = h
+    lastResizeDpr = dpr
     camera.setViewportSize(w, h)
     renderer?.resize(w, h, dpr)
     labelOverlay?.resize(w, h, dpr)
     labelsDirty = true
+    if (!disposed && !isPaused()) {
+      // Paint synchronously inside ResizeObserver BEFORE Chromium composites the resized WebGL buffer,
+      // eliminating 100% of black/blank resize flashes when dragging the sidebar or resizing the window.
+      dirty = false
+      renderFrame(performance.now(), true, false)
+      return
+    }
     requestRender()
   }
 
