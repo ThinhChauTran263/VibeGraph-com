@@ -177,6 +177,7 @@ pub fn build_router_with_activity(
         webhooks,
         webhook_secret: config.webhook_secret.clone(),
         sse_seq: Arc::new(AtomicU64::new(0)),
+        response_cache: Arc::new(std::sync::RwLock::new(routes::ResponseByteCache::new())),
     };
     let root_health_state = app_state.clone();
 
@@ -1994,5 +1995,49 @@ public class OrderService {
             uc_str.contains("1 endpoint"),
             "expected '1 endpoint' in usecase diagram: {uc_str}"
         );
+
+        // 6. Cached read endpoints return ETag, 304 Not Modified, and pre-compressed gzip
+        for ep in [
+            "/api/v1/explorer?repo_id=packed_app",
+            "/api/v1/flows?repo_id=packed_app",
+            "/api/v1/architecture?repo_id=packed_app",
+            "/api/v1/diagrams/usecase?repo_id=packed_app",
+            "/api/v1/repos",
+        ] {
+            let r1 = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(ep)
+                        .header("accept-encoding", "gzip, br")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(r1.status(), StatusCode::OK, "expected 200 for {ep}");
+            let etag = r1
+                .headers()
+                .get("etag")
+                .and_then(|v| v.to_str().ok())
+                .expect("cached endpoint must emit ETag")
+                .to_string();
+            let r304 = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(ep)
+                        .header("if-none-match", &etag)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                r304.status(),
+                StatusCode::NOT_MODIFIED,
+                "expected 304 Not Modified for {ep}"
+            );
+        }
     }
 }

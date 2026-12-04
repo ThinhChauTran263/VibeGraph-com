@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import {
   GRAPH_LAYOUT_MODES,
@@ -243,13 +243,13 @@ export const useStudioStore = defineStore('vibegraph-studio', () => {
     rightDockOpen.value = !rightDockOpen.value
   }
 
-  // ── Graph Data, Explorer, Flows, Diagrams ───────────────────────────────────
-  const snapshot = ref<GraphSnapshot>(structuredClone(DEMO_GRAPH_SNAPSHOT))
-  const explorerData = ref<ExplorerResponse | null>(null)
-  const backendFlows = ref<ExecutionFlow[] | null>(null)
-  const architectureReport = ref<ArchitectureReport | null>(null)
+  // ── Graph Data, Explorer, Flows, Diagrams (shallowRef eliminates 100k+ deep Proxy wrappers) ──
+  const snapshot = shallowRef<GraphSnapshot>(structuredClone(DEMO_GRAPH_SNAPSHOT))
+  const explorerData = shallowRef<ExplorerResponse | null>(null)
+  const backendFlows = shallowRef<ExecutionFlow[] | null>(null)
+  const architectureReport = shallowRef<ArchitectureReport | null>(null)
   const umlDiagramMode = ref<'detailed' | 'grouped'>('detailed')
-  const umlDiagramModel = ref<UmlUseCaseModel | null>(null)
+  const umlDiagramModel = shallowRef<UmlUseCaseModel | null>(null)
 
   const canvasMode = ref<CanvasLayoutMode>('d3-collide')
   const userPinnedCanvasMode = ref<boolean>(false)
@@ -463,24 +463,74 @@ export const useStudioStore = defineStore('vibegraph-studio', () => {
       .sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind))
   })
 
+  // ── O(1) Indexed Lookups (computed once per snapshot swap; eliminates O(N)/O(V*E) scans) ──
+  const nodeByIdMap = computed<Map<string, SymbolNode>>(() => {
+    const map = new Map<string, SymbolNode>()
+    const nodes = snapshot.value.nodes
+    for (let i = 0; i < nodes.length; i += 1) {
+      map.set(nodes[i]!.id, nodes[i]!)
+    }
+    return map
+  })
+
+  const clusterByIdMap = computed<Map<string, FunctionalCluster>>(() => {
+    const map = new Map<string, FunctionalCluster>()
+    const clusters = snapshot.value.clusters
+    for (let i = 0; i < clusters.length; i += 1) {
+      map.set(clusters[i]!.cluster_id, clusters[i]!)
+    }
+    return map
+  })
+
+  const processByIdMap = computed<Map<string, ExecutionFlow>>(() => {
+    const map = new Map<string, ExecutionFlow>()
+    const procs = snapshot.value.processes
+    for (let i = 0; i < procs.length; i += 1) {
+      map.set(procs[i]!.process_id, procs[i]!)
+    }
+    return map
+  })
+
+  const undirectedAdjacency = computed<Map<string, string[]>>(() => {
+    const adj = new Map<string, string[]>()
+    const edges = snapshot.value.edges
+    for (let i = 0; i < edges.length; i += 1) {
+      const e = edges[i]!
+      let listS = adj.get(e.source_id)
+      if (!listS) {
+        listS = []
+        adj.set(e.source_id, listS)
+      }
+      listS.push(e.target_id)
+      let listT = adj.get(e.target_id)
+      if (!listT) {
+        listT = []
+        adj.set(e.target_id, listT)
+      }
+      listT.push(e.source_id)
+    }
+    return adj
+  })
+
   const localNeighborhoodIds = computed<Set<string> | null>(() => {
     if (graphScope.value !== 'local') return null
     const seedId =
       selectedNodeId.value ?? pickPreferredHubId(snapshot.value.nodes, snapshot.value.edges)
     if (!seedId) return null
+    const adj = undirectedAdjacency.value
     const visited = new Set<string>([seedId])
     let frontier = [seedId]
     const maxHops = Math.max(1, Math.min(5, localGraphHops.value))
     for (let hop = 0; hop < maxHops; hop++) {
       const nextFrontier: string[] = []
       for (const id of frontier) {
-        for (const e of snapshot.value.edges) {
-          if (e.source_id === id && !visited.has(e.target_id)) {
-            visited.add(e.target_id)
-            nextFrontier.push(e.target_id)
-          } else if (e.target_id === id && !visited.has(e.source_id)) {
-            visited.add(e.source_id)
-            nextFrontier.push(e.source_id)
+        const nbrs = adj.get(id)
+        if (!nbrs) continue
+        for (let k = 0; k < nbrs.length; k += 1) {
+          const nb = nbrs[k]!
+          if (!visited.has(nb)) {
+            visited.add(nb)
+            nextFrontier.push(nb)
           }
         }
       }
@@ -490,7 +540,17 @@ export const useStudioStore = defineStore('vibegraph-studio', () => {
     return visited
   })
 
+  const isUnfilteredView = computed<boolean>(() => {
+    const cap = viewportMaxNodes.value
+    return (
+      !hasActiveFilters.value &&
+      graphScope.value !== 'local' &&
+      (cap <= 0 || cap >= snapshot.value.nodes.length)
+    )
+  })
+
   const filteredNodes = computed<SymbolNode[]>(() => {
+    if (isUnfilteredView.value) return snapshot.value.nodes
     const q = graphFilterText.value.trim().toLowerCase()
     const localSet = localNeighborhoodIds.value
     const hiddenNodes = hiddenNodeTypes.value
@@ -507,7 +567,9 @@ export const useStudioStore = defineStore('vibegraph-studio', () => {
     }
 
     const cap = viewportMaxNodes.value > 0 ? viewportMaxNodes.value : snapshot.value.nodes.length
-    return snapshot.value.nodes.slice(0, cap).filter((node) => {
+    const sourceNodes =
+      cap < snapshot.value.nodes.length ? snapshot.value.nodes.slice(0, cap) : snapshot.value.nodes
+    return sourceNodes.filter((node) => {
       const kindKey = node.kind.toLowerCase()
       if (hiddenNodes.has(kindKey)) return false
       if (localSet && !localSet.has(node.id)) return false
@@ -529,6 +591,7 @@ export const useStudioStore = defineStore('vibegraph-studio', () => {
   const filteredNodeIds = computed(() => new Set(filteredNodes.value.map((n) => n.id)))
 
   const filteredEdges = computed(() => {
+    if (isUnfilteredView.value) return snapshot.value.edges
     const ids = filteredNodeIds.value
     const hiddenEdges = hiddenEdgeTypes.value
     return snapshot.value.edges.filter(
@@ -539,17 +602,17 @@ export const useStudioStore = defineStore('vibegraph-studio', () => {
 
   const selectedNode = computed<SymbolNode | null>(() => {
     if (!selectedNodeId.value) return null
-    return snapshot.value.nodes.find((n) => n.id === selectedNodeId.value) ?? null
+    return nodeByIdMap.value.get(selectedNodeId.value) ?? null
   })
 
   const activeCluster = computed<FunctionalCluster | null>(() => {
     if (!activeClusterId.value) return null
-    return snapshot.value.clusters.find((c) => c.cluster_id === activeClusterId.value) ?? null
+    return clusterByIdMap.value.get(activeClusterId.value) ?? null
   })
 
   const activeProcess = computed<ExecutionFlow | null>(() => {
     if (!activeProcessId.value) return null
-    return snapshot.value.processes.find((p) => p.process_id === activeProcessId.value) ?? null
+    return processByIdMap.value.get(activeProcessId.value) ?? null
   })
 
   const unifiedFlows = computed<UnifiedFlowItem[]>(() =>
@@ -903,7 +966,7 @@ export const useStudioStore = defineStore('vibegraph-studio', () => {
       clearSelection()
       return
     }
-    const targetNode = snapshot.value.nodes.find((n) => n.id === nodeId)
+    const targetNode = nodeByIdMap.value.get(nodeId)
     if (targetNode && hiddenNodeTypes.value.has(targetNode.kind.toLowerCase())) {
       const next = new Set(hiddenNodeTypes.value)
       next.delete(targetNode.kind.toLowerCase())

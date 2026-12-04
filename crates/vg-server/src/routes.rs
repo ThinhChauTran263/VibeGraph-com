@@ -2,17 +2,25 @@ use crate::dto::*;
 use crate::webhooks::{
     canonical_event_name, extract_git_webhook_facts, verify_hmac_sha256_header, WebhookRegistry,
 };
+use axum::body::Bytes;
 use axum::extract::{Path as AxumPath, Query, State};
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
+use axum::http::header::{
+    ACCEPT_ENCODING, CACHE_CONTROL, CONTENT_ENCODING, CONTENT_TYPE, ETAG, IF_NONE_MATCH, VARY,
+};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use flate2::write::GzEncoder;
+use flate2::Compression;
+use serde::Serialize;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::convert::Infallible;
+use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::StreamExt;
@@ -27,12 +35,171 @@ use vg_mcp::{
     summarize_tasks, VibeGraphEngine,
 };
 
+const MAX_RESPONSE_CACHE_ENTRIES: usize = 64;
+const PRECOMPRESS_MIN_BYTES: usize = 1024;
+
+#[derive(Clone)]
+struct CachedJsonEntry {
+    etag: String,
+    etag_header: HeaderValue,
+    body: Bytes,
+    gzip_body: Option<Bytes>,
+}
+
+/// Version-stamped, zero-copy `Bytes` JSON + pre-compressed gzip response & ETag cache,
+/// invalidated automatically whenever `engine.graph_version()` advances (analyze / sync / delete).
+#[derive(Default)]
+pub struct ResponseByteCache {
+    version: u64,
+    entries: HashMap<String, CachedJsonEntry>,
+}
+
+impl ResponseByteCache {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
 #[derive(Clone)]
 pub struct AppState {
     pub engine: Arc<VibeGraphEngine>,
     pub webhooks: WebhookRegistry,
     pub webhook_secret: Option<String>,
     pub sse_seq: Arc<AtomicU64>,
+    pub response_cache: Arc<RwLock<ResponseByteCache>>,
+}
+
+fn fnv1a_64(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &b in bytes {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+fn precompress_gzip(raw: &[u8]) -> Option<Bytes> {
+    if raw.len() < PRECOMPRESS_MIN_BYTES {
+        return None;
+    }
+    let mut enc = GzEncoder::new(Vec::with_capacity(raw.len() / 4), Compression::fast());
+    enc.write_all(raw).ok()?;
+    let compressed = enc.finish().ok()?;
+    if compressed.len() < raw.len() {
+        Some(Bytes::from(compressed))
+    } else {
+        None
+    }
+}
+
+fn client_accepts_gzip(headers: &HeaderMap) -> bool {
+    headers
+        .get(ACCEPT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|enc| {
+            enc.split(',').any(|part| {
+                let mut iter = part.trim().split(';');
+                let token = iter.next().unwrap_or("").trim();
+                if !token.eq_ignore_ascii_case("gzip") {
+                    return false;
+                }
+                !iter.any(|p| p.trim().eq_ignore_ascii_case("q=0"))
+            })
+        })
+}
+
+fn serve_cached_entry(headers: &HeaderMap, entry: &CachedJsonEntry) -> Response {
+    let cache_val = HeaderValue::from_static("no-cache");
+    if etag_matches_if_none_match(headers, &entry.etag) {
+        return (
+            StatusCode::NOT_MODIFIED,
+            [
+                (ETAG, entry.etag_header.clone()),
+                (CACHE_CONTROL, cache_val),
+                (VARY, HeaderValue::from_static("accept-encoding")),
+            ],
+        )
+            .into_response();
+    }
+    if let Some(ref gz) = entry.gzip_body {
+        if client_accepts_gzip(headers) {
+            return (
+                StatusCode::OK,
+                [
+                    (CONTENT_TYPE, HeaderValue::from_static("application/json")),
+                    (CONTENT_ENCODING, HeaderValue::from_static("gzip")),
+                    (VARY, HeaderValue::from_static("accept-encoding")),
+                    (ETAG, entry.etag_header.clone()),
+                    (CACHE_CONTROL, cache_val),
+                ],
+                gz.clone(),
+            )
+                .into_response();
+        }
+    }
+    (
+        StatusCode::OK,
+        [
+            (CONTENT_TYPE, HeaderValue::from_static("application/json")),
+            (VARY, HeaderValue::from_static("accept-encoding")),
+            (ETAG, entry.etag_header.clone()),
+            (CACHE_CONTROL, cache_val),
+        ],
+        entry.body.clone(),
+    )
+        .into_response()
+}
+
+fn get_or_build_cached_json<T, F>(
+    state: &AppState,
+    headers: &HeaderMap,
+    cache_key: String,
+    err_code: &str,
+    build: F,
+) -> Response
+where
+    T: Serialize,
+    F: FnOnce() -> anyhow::Result<T>,
+{
+    let ver = state.engine.graph_version();
+    if let Ok(guard) = state.response_cache.read() {
+        if guard.version == ver {
+            if let Some(entry) = guard.entries.get(&cache_key) {
+                return serve_cached_entry(headers, entry);
+            }
+        }
+    }
+
+    match build() {
+        Ok(payload) => match serde_json::to_vec(&payload) {
+            Ok(vec_bytes) => {
+                let hash = fnv1a_64(&vec_bytes);
+                let etag = format!("W/\"vg-v{ver}-{hash:016x}\"");
+                let etag_header = HeaderValue::from_str(&etag)
+                    .unwrap_or_else(|_| HeaderValue::from_static("W/\"vg-json\""));
+                let gzip_body = precompress_gzip(&vec_bytes);
+                let entry = CachedJsonEntry {
+                    etag,
+                    etag_header,
+                    body: Bytes::from(vec_bytes),
+                    gzip_body,
+                };
+                let resp = serve_cached_entry(headers, &entry);
+                if let Ok(mut guard) = state.response_cache.write() {
+                    if guard.version != ver {
+                        guard.entries.clear();
+                        guard.version = ver;
+                    } else if guard.entries.len() >= MAX_RESPONSE_CACHE_ENTRIES {
+                        guard.entries.clear();
+                    }
+                    guard.entries.insert(cache_key, entry);
+                }
+                resp
+            }
+            Err(e) => err_resp(StatusCode::INTERNAL_SERVER_ERROR, err_code, e.to_string()),
+        },
+        Err(e) => err_resp(StatusCode::NOT_FOUND, err_code, e.to_string()),
+    }
 }
 
 fn err_resp(status: StatusCode, code: &str, msg: impl Into<String>) -> Response {
@@ -69,12 +236,20 @@ pub async fn health_handler(State(state): State<AppState>) -> Json<HealthRespons
     })
 }
 
-pub async fn list_repos_handler(State(state): State<AppState>) -> Json<Value> {
-    let repos = state.engine.list_repos();
-    Json(json!({
-        "repos": repos,
-        "total": repos.len()
-    }))
+pub async fn list_repos_handler(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    get_or_build_cached_json(
+        &state,
+        &headers,
+        "repos".to_string(),
+        "REPOS_ERROR",
+        || {
+            let repos = state.engine.list_repos();
+            Ok(json!({
+                "repos": repos,
+                "total": repos.len()
+            }))
+        },
+    )
 }
 
 pub async fn repo_get_handler(
@@ -276,6 +451,31 @@ fn execute_graph_view(state: AppState, headers: HeaderMap, q: GraphQueryRequest)
         .is_some_and(|f| f.trim().eq_ignore_ascii_case("packed"));
     let include_processes = q.include_processes.unwrap_or(true);
 
+    let ver = state.engine.graph_version();
+    let cache_key = format!(
+        "graph|{}|{}|{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{}|{}",
+        q.repo_id.as_deref().unwrap_or(""),
+        q.center.as_deref().unwrap_or(""),
+        q.hops.unwrap_or(2),
+        q.max_nodes,
+        q.max_edges,
+        q.kinds.as_deref(),
+        q.edge_kinds.as_deref(),
+        q.languages.as_deref(),
+        filters.file_prefix.as_deref(),
+        q.include_files,
+        filters.compact,
+        packed,
+        include_processes
+    );
+    if let Ok(guard) = state.response_cache.read() {
+        if guard.version == ver {
+            if let Some(entry) = guard.entries.get(&cache_key) {
+                return serve_cached_entry(&headers, entry);
+            }
+        }
+    }
+
     match state.engine.graph_view_json_bytes(
         q.repo_id.as_deref(),
         q.center.as_deref(),
@@ -287,26 +487,26 @@ fn execute_graph_view(state: AppState, headers: HeaderMap, q: GraphQueryRequest)
         include_processes,
     ) {
         Ok((etag, bytes)) => {
-            let etag_val = HeaderValue::from_str(&etag)
+            let etag_header = HeaderValue::from_str(&etag)
                 .unwrap_or_else(|_| HeaderValue::from_static("W/\"vg-graph\""));
-            let cache_val = HeaderValue::from_static("no-cache");
-            if etag_matches_if_none_match(&headers, &etag) {
-                return (
-                    StatusCode::NOT_MODIFIED,
-                    [(ETAG, etag_val), (CACHE_CONTROL, cache_val)],
-                )
-                    .into_response();
+            let gzip_body = precompress_gzip(bytes.as_slice());
+            let entry = CachedJsonEntry {
+                etag,
+                etag_header,
+                body: Bytes::copy_from_slice(bytes.as_slice()),
+                gzip_body,
+            };
+            let resp = serve_cached_entry(&headers, &entry);
+            if let Ok(mut guard) = state.response_cache.write() {
+                if guard.version != ver {
+                    guard.entries.clear();
+                    guard.version = ver;
+                } else if guard.entries.len() >= MAX_RESPONSE_CACHE_ENTRIES {
+                    guard.entries.clear();
+                }
+                guard.entries.insert(cache_key, entry);
             }
-            (
-                StatusCode::OK,
-                [
-                    (CONTENT_TYPE, HeaderValue::from_static("application/json")),
-                    (ETAG, etag_val),
-                    (CACHE_CONTROL, cache_val),
-                ],
-                bytes.as_ref().clone(),
-            )
-                .into_response()
+            resp
         }
         Err(e) => err_resp(StatusCode::NOT_FOUND, "GRAPH_NOT_FOUND", e.to_string()),
     }
@@ -349,36 +549,41 @@ pub async fn source_get_handler(
 
 pub async fn explorer_get_handler(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Query(q): Query<ExplorerQuery>,
 ) -> Response {
-    match state.engine.explorer(q.repo_id.as_deref()) {
-        Ok(resp) => (StatusCode::OK, Json(resp)).into_response(),
-        Err(e) => err_resp(StatusCode::NOT_FOUND, "EXPLORER_NOT_FOUND", e.to_string()),
-    }
+    let key = format!("explorer|{}", q.repo_id.as_deref().unwrap_or(""));
+    get_or_build_cached_json(&state, &headers, key, "EXPLORER_NOT_FOUND", || {
+        state.engine.explorer(q.repo_id.as_deref())
+    })
 }
 
 pub async fn flows_get_handler(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Query(q): Query<FlowsQuery>,
 ) -> Response {
     let limit = q.limit.unwrap_or(250);
-    match state.engine.list_flows(
-        q.repo_id.as_deref(),
-        q.q.as_deref(),
-        q.entry_kind.as_deref(),
-        limit,
-    ) {
-        Ok((repo_id, total, flows)) => (
-            StatusCode::OK,
-            Json(json!({
-                "repo_id": repo_id,
-                "total": total,
-                "flows": flows
-            })),
-        )
-            .into_response(),
-        Err(e) => err_resp(StatusCode::NOT_FOUND, "FLOWS_NOT_FOUND", e.to_string()),
-    }
+    let key = format!(
+        "flows|{}|{}|{}|{}",
+        q.repo_id.as_deref().unwrap_or(""),
+        q.q.as_deref().unwrap_or(""),
+        q.entry_kind.as_deref().unwrap_or(""),
+        limit
+    );
+    get_or_build_cached_json(&state, &headers, key, "FLOWS_NOT_FOUND", || {
+        let (repo_id, total, flows) = state.engine.list_flows(
+            q.repo_id.as_deref(),
+            q.q.as_deref(),
+            q.entry_kind.as_deref(),
+            limit,
+        )?;
+        Ok(json!({
+            "repo_id": repo_id,
+            "total": total,
+            "flows": flows
+        }))
+    })
 }
 
 pub async fn neighbors_get_handler(
@@ -421,16 +626,21 @@ pub async fn neighbors_path_get_handler(
 
 pub async fn usecase_diagram_get_handler(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Query(q): Query<UseCaseDiagramQuery>,
 ) -> Response {
-    match legacy_suite::tool_get_usecase_diagram(
-        &state.engine,
-        q.repo_id.as_deref(),
-        q.mode.as_deref(),
-    ) {
-        Ok(uml) => (StatusCode::OK, Json(uml)).into_response(),
-        Err(e) => err_resp(StatusCode::NOT_FOUND, "DIAGRAM_NOT_FOUND", e.to_string()),
-    }
+    let key = format!(
+        "usecase|{}|{}",
+        q.repo_id.as_deref().unwrap_or(""),
+        q.mode.as_deref().unwrap_or("")
+    );
+    get_or_build_cached_json(&state, &headers, key, "DIAGRAM_NOT_FOUND", || {
+        legacy_suite::tool_get_usecase_diagram(
+            &state.engine,
+            q.repo_id.as_deref(),
+            q.mode.as_deref(),
+        )
+    })
 }
 
 pub async fn impact_get_handler(
@@ -982,12 +1192,13 @@ pub async fn sse_events_stream_handler(
 
 pub async fn architecture_get_handler(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Query(q): Query<ArchitectureQuery>,
 ) -> Response {
-    match legacy_suite::tool_get_project_architecture(&state.engine, q.repo_id.as_deref()) {
-        Ok(arch) => (StatusCode::OK, Json(arch)).into_response(),
-        Err(e) => err_resp(StatusCode::NOT_FOUND, "ARCHITECTURE_NOT_FOUND", e.to_string()),
-    }
+    let key = format!("architecture|{}", q.repo_id.as_deref().unwrap_or(""));
+    get_or_build_cached_json(&state, &headers, key, "ARCHITECTURE_NOT_FOUND", || {
+        legacy_suite::tool_get_project_architecture(&state.engine, q.repo_id.as_deref())
+    })
 }
 
 pub async fn tasks_get_handler(

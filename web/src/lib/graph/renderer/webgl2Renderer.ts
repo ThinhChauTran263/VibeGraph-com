@@ -79,6 +79,7 @@ export class WebGL2GraphRenderer {
   private lastPackedCurved = true
   private lastPackedArrows = false
   private lastPackedLayoutMode: GraphLayoutMode = 'galaxy'
+  private lastOverviewAlpha = 0.25
   private usingBundledSplines = false
   private lastScene: GraphSceneData | null = null
   private lastState: GraphVisualState | null = null
@@ -238,6 +239,8 @@ export class WebGL2GraphRenderer {
     let bgN = 0
     let fgN = 0
     const selectedIndices: number[] = []
+    // In WebGL2 mode, background dimming & fade transitions run 100% on GPU uniforms (0 CPU repacks per animation frame!)
+    const useGpuDimUniforms = this.glRes !== null
 
     for (let i = 0; i < n; i += 1) {
       const f = visual.nodeFlags[i]
@@ -249,10 +252,17 @@ export class WebGL2GraphRenderer {
         this.bgNodeData[o] = scene.posX[i]
         this.bgNodeData[o + 1] = scene.posY[i]
         this.bgNodeData[o + 2] = scene.worldRadius[i]
-        this.bgNodeData[o + 3] = visual.nodeBaseRgb[off3] * (1 - blend) + visual.nodeDimRgb[off3] * blend
-        this.bgNodeData[o + 4] = visual.nodeBaseRgb[off3 + 1] * (1 - blend) + visual.nodeDimRgb[off3 + 1] * blend
-        this.bgNodeData[o + 5] = visual.nodeBaseRgb[off3 + 2] * (1 - blend) + visual.nodeDimRgb[off3 + 2] * blend
-        this.bgNodeData[o + 6] = 1.0 - blend * 0.14
+        if (useGpuDimUniforms) {
+          this.bgNodeData[o + 3] = visual.nodeBaseRgb[off3]
+          this.bgNodeData[o + 4] = visual.nodeBaseRgb[off3 + 1]
+          this.bgNodeData[o + 5] = visual.nodeBaseRgb[off3 + 2]
+          this.bgNodeData[o + 6] = 1.0
+        } else {
+          this.bgNodeData[o + 3] = visual.nodeBaseRgb[off3] * (1 - blend) + visual.nodeDimRgb[off3] * blend
+          this.bgNodeData[o + 4] = visual.nodeBaseRgb[off3 + 1] * (1 - blend) + visual.nodeDimRgb[off3 + 1] * blend
+          this.bgNodeData[o + 5] = visual.nodeBaseRgb[off3 + 2] * (1 - blend) + visual.nodeDimRgb[off3 + 2] * blend
+          this.bgNodeData[o + 6] = 1.0 - blend * 0.14
+        }
         this.bgNodeData[o + 7] = 0
         this.bgNodeData[o + 8] = 1.0
       } else if ((f & (NodeStateFlag.SELECTED | NodeStateFlag.HOVERED)) !== 0) {
@@ -336,7 +346,10 @@ export class WebGL2GraphRenderer {
       )
     }
 
-    const bgEdgeAlpha = Math.max(0.045, overviewAlpha * (1 - blend * 0.78))
+    this.lastOverviewAlpha = overviewAlpha
+    const bgEdgeAlpha = useGpuDimUniforms
+      ? overviewAlpha
+      : Math.max(0.045, overviewAlpha * (1 - blend * 0.78))
     // CRITICAL: When showArrows === false, arrowTrim MUST be strictly 0 so every edge
     // terminates crisply at the exact outer rim of both source & target nodes.
     const arrowTrim = state.showArrows ? 6.2 : 0.0
@@ -403,12 +416,19 @@ export class WebGL2GraphRenderer {
           this.bgEdgeData[o + 5] = 0
           this.bgEdgeData[o + 6] = 0
           this.bgEdgeData[o + 7] = 0.45
-          this.bgEdgeData[o + 8] = visual.edgeBaseRgb[off3] * (1 - blend) + visual.edgeDimRgb[off3] * blend
-          this.bgEdgeData[o + 9] =
-            visual.edgeBaseRgb[off3 + 1] * (1 - blend) + visual.edgeDimRgb[off3 + 1] * blend
-          this.bgEdgeData[o + 10] =
-            visual.edgeBaseRgb[off3 + 2] * (1 - blend) + visual.edgeDimRgb[off3 + 2] * blend
-          this.bgEdgeData[o + 11] = chordBgAlpha
+          if (useGpuDimUniforms) {
+            this.bgEdgeData[o + 8] = visual.edgeBaseRgb[off3]
+            this.bgEdgeData[o + 9] = visual.edgeBaseRgb[off3 + 1]
+            this.bgEdgeData[o + 10] = visual.edgeBaseRgb[off3 + 2]
+            this.bgEdgeData[o + 11] = overviewAlpha
+          } else {
+            this.bgEdgeData[o + 8] = visual.edgeBaseRgb[off3] * (1 - blend) + visual.edgeDimRgb[off3] * blend
+            this.bgEdgeData[o + 9] =
+              visual.edgeBaseRgb[off3 + 1] * (1 - blend) + visual.edgeDimRgb[off3 + 1] * blend
+            this.bgEdgeData[o + 10] =
+              visual.edgeBaseRgb[off3 + 2] * (1 - blend) + visual.edgeDimRgb[off3 + 2] * blend
+            this.bgEdgeData[o + 11] = chordBgAlpha
+          }
           this.bgEdgeData[o + 12] = 0
           this.bgEdgeData[o + 13] = 0
         } else {
@@ -479,9 +499,15 @@ export class WebGL2GraphRenderer {
         const routeToParallel = straightMode && isParallel
 
         if ((f & EdgeStateFlag.DIMMED) !== 0) {
-          const r = visual.edgeBaseRgb[off3] * (1 - blend) + visual.edgeDimRgb[off3] * blend
-          const g = visual.edgeBaseRgb[off3 + 1] * (1 - blend) + visual.edgeDimRgb[off3 + 1] * blend
-          const b = visual.edgeBaseRgb[off3 + 2] * (1 - blend) + visual.edgeDimRgb[off3 + 2] * blend
+          const r = useGpuDimUniforms
+            ? visual.edgeBaseRgb[off3]
+            : visual.edgeBaseRgb[off3] * (1 - blend) + visual.edgeDimRgb[off3] * blend
+          const g = useGpuDimUniforms
+            ? visual.edgeBaseRgb[off3 + 1]
+            : visual.edgeBaseRgb[off3 + 1] * (1 - blend) + visual.edgeDimRgb[off3 + 1] * blend
+          const b = useGpuDimUniforms
+            ? visual.edgeBaseRgb[off3 + 2]
+            : visual.edgeBaseRgb[off3 + 2] * (1 - blend) + visual.edgeDimRgb[off3 + 2] * blend
           if (routeToParallel) {
             this.bgParallelEdgeData = ensureParallelCap(this.bgParallelEdgeData, bgParE + 1)
             this.writeEdgeInstance(
@@ -628,7 +654,10 @@ export class WebGL2GraphRenderer {
       const t = Math.min(1, (nowMs - this.transitionStartMs) / TRANSITION_DURATION_MS)
       this.spotlightBlend =
         this.transitionFrom + (this.spotlightTarget - this.transitionFrom) * easeOutQuart(t)
-      this.packAndUpload(this.lastScene, this.lastState, this.lastVisual, this.spotlightBlend)
+      // WebGL2 animates spotlight dimming purely on GPU uniforms (0 CPU repacks, 0 bufferSubData)!
+      if (!this.glRes) {
+        this.packAndUpload(this.lastScene, this.lastState, this.lastVisual, this.spotlightBlend)
+      }
     }
 
     if (this.glRes) {
@@ -711,7 +740,12 @@ export class WebGL2GraphRenderer {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.clusterCount)
     }
 
-    const bindEdges = (useCurve: number, arrowTrimScale: number) => {
+    const bindEdges = (
+      useCurve: number,
+      arrowTrimScale: number,
+      dimBlend: number,
+      alphaScale: number,
+    ) => {
       gl.useProgram(res.edgeProg)
       gl.uniform2f(res.edgeU.camCenter, camera.x, camera.y)
       gl.uniform1f(res.edgeU.zoom, camera.zoom)
@@ -722,9 +756,12 @@ export class WebGL2GraphRenderer {
       gl.uniform1f(res.edgeU.curveStrength!, useCurve)
       gl.uniform1f(res.edgeU.arrowTrimScale!, arrowTrimScale)
       gl.uniform1f(res.edgeU.time!, timeSec)
+      gl.uniform1f(res.edgeU.dimBlend!, dimBlend)
+      gl.uniform3f(res.edgeU.dimTargetRgb!, bgR, bgG, bgB)
+      gl.uniform1f(res.edgeU.alphaScale!, alphaScale)
     }
 
-    const bindNodes = () => {
+    const bindNodes = (dimBlend: number, alphaScale: number) => {
       gl.useProgram(res.nodeProg)
       gl.uniform2f(res.nodeU.camCenter, camera.x, camera.y)
       gl.uniform1f(res.nodeU.zoom, camera.zoom)
@@ -736,12 +773,23 @@ export class WebGL2GraphRenderer {
       gl.uniform4fv(res.nodeU.ringOuter!, tokens.selectionRingOuter)
       gl.uniform4fv(res.nodeU.hoverRing!, tokens.hoverRingInner)
       gl.uniform1f(res.nodeU.rimDarken!, tokens.nodeRimDarken)
+      gl.uniform1f(res.nodeU.dimBlend!, dimBlend)
+      gl.uniform3f(res.nodeU.dimTargetRgb!, bgR, bgG, bgB)
+      gl.uniform1f(res.nodeU.alphaScale!, alphaScale)
     }
 
     const hasSpotlight = Boolean(this.lastVisual?.hasActiveSpotlight)
     const isChordBundled = activeLayoutMode === 'chord'
     const isCosmographDark = activeLayoutMode === 'cosmograph' && state.theme === 'dark'
     const useCosmographAdditiveEdges = isCosmographDark && !hasSpotlight
+    const bgEdgeDimBlend = this.spotlightBlend * tokens.dimEdgeMixWeight
+    const bgEdgeFadeMul = this.usingBundledSplines ? 0.84 : 0.78
+    const bgEdgeAlphaScale = Math.max(
+      0.045 / Math.max(0.045, this.lastOverviewAlpha),
+      1 - this.spotlightBlend * bgEdgeFadeMul,
+    )
+    const bgNodeDimBlend = this.spotlightBlend * tokens.dimMixWeight
+    const bgNodeAlphaScale = 1 - this.spotlightBlend * 0.14
 
     const restoreStandardBlend = () => {
       gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
@@ -752,7 +800,7 @@ export class WebGL2GraphRenderer {
         !this.usingBundledSplines &&
         ((isChordBundled && this.bgEdgeCount <= 16_000) ||
           (state.showCurvedEdges && this.bgEdgeCount <= MACRO_STRAIGHT_EDGE_THRESHOLD))
-      bindEdges(curvedBg ? 1.0 : 0.0, 0.0)
+      bindEdges(curvedBg ? 1.0 : 0.0, 0.0, bgEdgeDimBlend, bgEdgeAlphaScale)
       gl.bindVertexArray(curvedBg ? res.bgEdgeCurvedVao : res.bgEdgeStraightVao)
       gl.drawArraysInstanced(
         gl.TRIANGLE_STRIP,
@@ -763,13 +811,13 @@ export class WebGL2GraphRenderer {
     }
 
     if (this.bgParallelEdgeCount > 0) {
-      bindEdges(1.0, 0.0)
+      bindEdges(1.0, 0.0, bgEdgeDimBlend, bgEdgeAlphaScale)
       gl.bindVertexArray(res.bgParallelEdgeCurvedVao)
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, (CURVE_SEGMENTS + 1) * 2, this.bgParallelEdgeCount)
     }
 
     if (this.bgNodeCount > 0) {
-      bindNodes()
+      bindNodes(bgNodeDimBlend, bgNodeAlphaScale)
       gl.bindVertexArray(res.bgNodeVao)
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.bgNodeCount)
     }
@@ -794,7 +842,7 @@ export class WebGL2GraphRenderer {
       }
 
       if (this.fgEdgeCount > 0) {
-        bindEdges(curvedFg ? 1.0 : 0.0, trimScale)
+        bindEdges(curvedFg ? 1.0 : 0.0, trimScale, 0.0, 1.0)
         gl.bindVertexArray(curvedFg ? res.fgEdgeCurvedVao : res.fgEdgeStraightVao)
         gl.drawArraysInstanced(
           gl.TRIANGLE_STRIP,
@@ -805,7 +853,7 @@ export class WebGL2GraphRenderer {
       }
 
       if (this.fgParallelEdgeCount > 0) {
-        bindEdges(1.0, trimScale)
+        bindEdges(1.0, trimScale, 0.0, 1.0)
         gl.bindVertexArray(res.fgParallelEdgeCurvedVao)
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, (CURVE_SEGMENTS + 1) * 2, this.fgParallelEdgeCount)
       }
@@ -852,7 +900,7 @@ export class WebGL2GraphRenderer {
     }
 
     if (this.fgNodeCount > 0) {
-      bindNodes()
+      bindNodes(0.0, 1.0)
       gl.bindVertexArray(res.fgNodeVao)
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.fgNodeCount)
     }

@@ -14,7 +14,7 @@ export const LAYOUT_CACHE_VERSION = 'v12-calibrated-eight'
 const DB_NAME = 'vibegraph_layout_cache_v1'
 const DB_VERSION = 1
 const STORE_NAME = 'layouts'
-const MAX_CACHE_ENTRIES = 12
+const MAX_CACHE_ENTRIES = 32
 
 interface StoredLayoutRecord {
   fingerprint: string

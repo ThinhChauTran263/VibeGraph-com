@@ -113,6 +113,9 @@ uniform float u_minNodeR;
 uniform float u_maxNodeR;
 uniform float u_curveStrength;
 uniform float u_arrowTrimScale;
+uniform float u_dimBlend;
+uniform vec3 u_dimTargetRgb;
+uniform float u_alphaScale;
 
 out float v_dist;
 out float v_halfWidth;
@@ -193,7 +196,7 @@ void main() {
   v_dist = offset;
   v_halfWidth = halfW;
   v_t = a_ribbon.x;
-  v_color = a_color;
+  v_color = vec4(mix(a_color.rgb, u_dimTargetRgb, u_dimBlend), a_color.a * u_alphaScale);
   v_pulse = a_fx.x;
 }
 `
@@ -358,6 +361,9 @@ uniform vec2 u_viewport;
 uniform float u_nodeScale;
 uniform float u_minNodeR;
 uniform float u_maxNodeR;
+uniform float u_dimBlend;
+uniform vec3 u_dimTargetRgb;
+uniform float u_alphaScale;
 
 out vec2 v_localPx;
 out float v_radiusPx;
@@ -372,7 +378,7 @@ void main() {
 
   vec2 screenPos = (a_pos - u_camCenter) * u_zoom + u_viewport * 0.5;
   float rPx = clamp(a_worldRadius * u_nodeScale * u_zoom, u_minNodeR, u_maxNodeR) * a_state.y;
-  float ringPad = a_state.x > 0.01 ? 8.5 : 2.0;
+  float ringPad = a_state.x > 0.01 ? clamp(4.0 + rPx * 0.14, 5.0, 8.5) : 2.0;
   float span = rPx + ringPad;
 
   if (
@@ -390,7 +396,7 @@ void main() {
   gl_Position = vec4(ndc, 0.0, 1.0);
   v_localPx = localPx;
   v_radiusPx = rPx;
-  v_color = a_color;
+  v_color = vec4(mix(a_color.rgb, u_dimTargetRgb, u_dimBlend), a_color.a * u_alphaScale);
   v_ringStrength = a_state.x;
 }
 `
@@ -425,38 +431,49 @@ void main() {
   float sheen = clamp(1.0 - nUv.y * 0.08 - nUv.x * 0.04 + coreGleam, 0.90, 1.11);
   vec3 fillRgb = min(vec3(1.0), v_color.rgb * sheen);
 
-  if (r >= 2.8) {
+  // Suppress dark inner rim when a highlight ring hugs the node so fill meets ring seamlessly
+  if (r >= 2.8 && v_ringStrength < 0.99) {
     float rimW = clamp(r * 0.085, 0.7, 1.3);
     float rimT = smoothstep(r - rimW - aa, r - rimW + aa, d);
     vec3 rimRgb = v_color.rgb * (1.0 - u_rimDarken);
-    fillRgb = mix(fillRgb, rimRgb, rimT * 0.85);
+    fillRgb = mix(fillRgb, rimRgb, rimT * 0.85 * (1.0 - v_ringStrength));
   }
 
   vec4 outCol = vec4(fillRgb, v_color.a * discCov);
 
-  // Concentric GPU-rendered crisp selection / hover ring (zero 2D shadowBlur lag)
+  // Flush perimeter-fitted selection / hover ring (ZERO detached gap at every zoom level)
   if (v_ringStrength > 0.01) {
-    float gap = clamp(r * 0.14, 1.9, 3.0);
-    float innerR = r + gap;
-    float innerHalfW = mix(0.85, 1.05, v_ringStrength);
-    float innerCov = 1.0 - smoothstep(innerHalfW - aa, innerHalfW + aa, abs(d - innerR));
-    vec4 ringBase = v_ringStrength > 0.8 ? u_ringInnerColor : u_hoverRingColor;
-    float innerA = ringBase.a * innerCov * min(1.0, v_ringStrength * 1.35);
+    float ringW = clamp(0.95 + r * 0.065, 1.1, 2.5) * mix(0.76, 1.0, v_ringStrength);
+    float innerOverlap = min(r * 0.25, max(0.55, aa * 1.1));
+    float innerEdge = max(0.0, r - innerOverlap);
+    float outerEdge = r + ringW;
 
-    if (innerA > 0.002) {
-      outCol.rgb = mix(outCol.rgb, ringBase.rgb, innerA);
-      outCol.a = max(outCol.a, innerA);
+    float ringIn = smoothstep(innerEdge - aa, innerEdge + aa, d);
+    float ringOut = 1.0 - smoothstep(outerEdge - aa, outerEdge + aa, d);
+    float ringCov = ringIn * ringOut;
+
+    vec4 ringBase = v_ringStrength > 0.8 ? u_ringInnerColor : u_hoverRingColor;
+    float ringAlpha = clamp(ringBase.a * min(1.0, v_ringStrength * 1.35), 0.0, 1.0);
+
+    // Exact Porter-Duff ring OVER disc: zero seam or alpha trench at d = r
+    float srcA = ringAlpha * ringCov;
+    if (srcA > 0.002) {
+      float dstA = outCol.a;
+      float compA = srcA + dstA * (1.0 - srcA);
+      vec3 compRgb = (ringBase.rgb * srcA + outCol.rgb * dstA * (1.0 - srcA)) / max(compA, 1e-4);
+      outCol = vec4(compRgb, compA);
     }
 
-    // Crisp outer cobalt halo ring strictly for selected node (DESIGN_SPEC.md §2.3)
+    // Velvety flush outer aura kissing outerEdge strictly for selected node (zero detached ring)
     if (v_ringStrength > 0.8) {
-      float outerR = innerR + 1.85;
-      float outerHalfW = 0.95;
-      float outerCov = 1.0 - smoothstep(outerHalfW - aa, outerHalfW + aa, abs(d - outerR));
-      float outerA = u_ringOuterColor.a * outerCov;
-      if (outerA > 0.002) {
-        outCol.rgb = mix(outCol.rgb, u_ringOuterColor.rgb, outerA);
-        outCol.a = max(outCol.a, outerA);
+      float glowW = clamp(1.3 + r * 0.05, 1.5, 2.6);
+      float glowFalloff = 1.0 - smoothstep(outerEdge - aa, outerEdge + glowW, d);
+      float glowA = u_ringOuterColor.a * 0.48 * glowFalloff * glowFalloff;
+      if (glowA > 0.002) {
+        float fgA = outCol.a;
+        float combA = fgA + glowA * (1.0 - fgA);
+        vec3 combRgb = (outCol.rgb * fgA + u_ringOuterColor.rgb * glowA * (1.0 - fgA)) / max(combA, 1e-4);
+        outCol = vec4(combRgb, combA);
       }
     }
   }

@@ -41,6 +41,9 @@ export interface ProgramUniforms {
   ringOuter?: WebGLUniformLocation | null
   hoverRing?: WebGLUniformLocation | null
   rimDarken?: WebGLUniformLocation | null
+  dimBlend?: WebGLUniformLocation | null
+  dimTargetRgb?: WebGLUniformLocation | null
+  alphaScale?: WebGLUniformLocation | null
 }
 
 export interface DynamicGlBuffer {
@@ -275,6 +278,9 @@ export function createGlResources(canvas: HTMLCanvasElement): GlResources | null
       curveStrength: u(edgeProg, 'u_curveStrength'),
       arrowTrimScale: u(edgeProg, 'u_arrowTrimScale'),
       time: u(edgeProg, 'u_time'),
+      dimBlend: u(edgeProg, 'u_dimBlend'),
+      dimTargetRgb: u(edgeProg, 'u_dimTargetRgb'),
+      alphaScale: u(edgeProg, 'u_alphaScale'),
     }
     const arrowU: ProgramUniforms = {
       camCenter: u(arrowProg, 'u_camCenter'),
@@ -296,6 +302,9 @@ export function createGlResources(canvas: HTMLCanvasElement): GlResources | null
       ringOuter: u(nodeProg, 'u_ringOuterColor'),
       hoverRing: u(nodeProg, 'u_hoverRingColor'),
       rimDarken: u(nodeProg, 'u_rimDarken'),
+      dimBlend: u(nodeProg, 'u_dimBlend'),
+      dimTargetRgb: u(nodeProg, 'u_dimTargetRgb'),
+      alphaScale: u(nodeProg, 'u_alphaScale'),
     }
     const nodeGlowU: ProgramUniforms = {
       camCenter: u(nodeGlowProg, 'u_camCenter'),
@@ -469,10 +478,12 @@ export function drawCanvas2dFallback(
       ctx.arc(s.x, s.y, r, 0, Math.PI * 2)
       ctx.fill()
       if (buf[o + 7] > 0.01) {
+        const strength = buf[o + 7]
+        const ringW = Math.min(2.5, Math.max(1.1, 0.95 + r * 0.065)) * (0.76 + 0.24 * strength)
         ctx.strokeStyle = state.theme === 'dark' ? '#F8FAFC' : '#0F172A'
-        ctx.lineWidth = 2
+        ctx.lineWidth = ringW
         ctx.beginPath()
-        ctx.arc(s.x, s.y, r + 2.5, 0, Math.PI * 2)
+        ctx.arc(s.x, s.y, r + ringW * 0.5 - 0.25, 0, Math.PI * 2)
         ctx.stroke()
       }
     }

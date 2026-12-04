@@ -2711,6 +2711,7 @@ dependencies = [
  "anyhow",
  "axum",
  "chrono",
+ "flate2",
  "futures",
  "hex",
  "hmac",

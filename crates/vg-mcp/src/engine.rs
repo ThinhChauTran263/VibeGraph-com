@@ -248,6 +248,11 @@ impl VibeGraphEngine {
         self.inner.read().unwrap().lazy_repos.len()
     }
 
+    /// Monotonic version counter bumped on every repo analysis, incremental sync, or deletion.
+    pub fn graph_version(&self) -> u64 {
+        self.inner.read().unwrap().graph_version
+    }
+
     pub fn is_repo_hydrated(&self, repo_id: &str) -> bool {
         self.inner.read().unwrap().repos.contains_key(repo_id)
     }

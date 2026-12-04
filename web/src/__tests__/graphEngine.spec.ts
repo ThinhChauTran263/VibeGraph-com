@@ -2,6 +2,12 @@ import { defineComponent, h, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import {
+  EDGE_VERT_SHADER,
+  NODE_FRAG_SHADER,
+  NODE_VERT_SHADER,
+} from '@/lib/graph/renderer/shaders'
+import { drawCanvas2dFallback, NODE_STRIDE } from '@/lib/graph/renderer/webgl2Programs'
+import {
   ALL_GRAPH_LAYOUT_MODES,
   auditNodeOverlaps,
   BarnesHutQuadtree,
@@ -1669,5 +1675,180 @@ describe('VibeGraph Non-FA2 20k+ Graph Engine', () => {
     await saveCachedLayout(chordFp, chordLayout)
     const hydratedChord = await loadCachedLayout(chordFp, scene.nodeCount)
     expect(hydratedChord?.bundledEdgeSegments).toEqual(chordLayout.bundledEdgeSegments)
+  })
+
+  it('fits selection and hover highlight rings flush to the node perimeter at every zoom level', () => {
+    // WebGL2 SDF shader must hug r seamlessly (no floating detached gap or separated second ring)
+    expect(NODE_FRAG_SHADER).toContain('float innerEdge = max(0.0, r - innerOverlap);')
+    expect(NODE_FRAG_SHADER).toContain('float outerEdge = r + ringW;')
+    expect(NODE_FRAG_SHADER).not.toContain('float innerR = r + gap;')
+    expect(NODE_FRAG_SHADER).not.toContain('float outerR = innerR +')
+    expect(NODE_VERT_SHADER).toContain('float ringPad = a_state.x > 0.01 ? clamp(')
+
+    // Canvas2D fallback must likewise keep ring inner edge <= r across tiny..deep zoom levels
+    const zooms = [0.12, 0.35, 1.0, 2.5, 5.0]
+    for (const zoom of zooms) {
+      const cam = new GraphCamera()
+      cam.setViewportSize(1200, 800)
+      cam.setState({ x: 0, y: 0, zoom })
+
+      const arcs: Array<{ radius: number; lineWidth: number; isStroke: boolean }> = []
+      let lastArcR = 0
+      const mockCtx = {
+        lineWidth: 1,
+        fillStyle: '',
+        strokeStyle: '',
+        setTransform() {},
+        fillRect() {},
+        beginPath() {},
+        moveTo() {},
+        lineTo() {},
+        quadraticCurveTo() {},
+        arc(_x: number, _y: number, radius: number) {
+          lastArcR = radius
+        },
+        fill() {
+          arcs.push({ radius: lastArcR, lineWidth: mockCtx.lineWidth, isStroke: false })
+        },
+        stroke() {
+          arcs.push({ radius: lastArcR, lineWidth: mockCtx.lineWidth, isStroke: true })
+        },
+      } as unknown as CanvasRenderingContext2D
+
+      const fgNodes = new Float32Array(NODE_STRIDE)
+      fgNodes[0] = 0
+      fgNodes[1] = 0
+      fgNodes[2] = 14 // worldRadius
+      fgNodes[3] = 0.94
+      fgNodes[4] = 0.33
+      fgNodes[5] = 0.31
+      fgNodes[6] = 1.0
+      fgNodes[7] = 1.0 // selected ringStrength
+      fgNodes[8] = 1.12 // emphasis
+
+      drawCanvas2dFallback(mockCtx, 1200, 800, 2, cam, DEFAULT_GRAPH_VISUAL_STATE, {
+        bgEdges: new Float32Array(0),
+        bgEdgeCount: 0,
+        bgNodes: new Float32Array(0),
+        bgNodeCount: 0,
+        fgEdges: new Float32Array(0),
+        fgEdgeCount: 0,
+        fgNodes,
+        fgNodeCount: 1,
+      })
+
+      const disc = arcs.find((a) => !a.isStroke)
+      const ring = arcs.find((a) => a.isStroke)
+      expect(disc).toBeDefined()
+      expect(ring).toBeDefined()
+      const ringInnerEdge = ring!.radius - ring!.lineWidth * 0.5
+      // Ring inner edge must touch/overlap disc rim (zero floating gap)
+      expect(ringInnerEdge).toBeLessThanOrEqual(disc!.radius)
+      expect(ringInnerEdge).toBeGreaterThanOrEqual(disc!.radius - 1.0)
+      expect(ring!.lineWidth).toBeGreaterThanOrEqual(1.1)
+      expect(ring!.lineWidth).toBeLessThanOrEqual(2.5)
+    }
+  })
+
+  it('renders frameless dual-color edge labels (0 pill boxes) and uses GPU uniform dimming + memoized visual state', () => {
+    // 1. GPU spotlight dimming uniforms present on both edge and node vertex shaders
+    expect(EDGE_VERT_SHADER).toContain('uniform float u_dimBlend;')
+    expect(EDGE_VERT_SHADER).toContain('uniform vec3 u_dimTargetRgb;')
+    expect(EDGE_VERT_SHADER).toContain('uniform float u_alphaScale;')
+    expect(NODE_VERT_SHADER).toContain('uniform float u_dimBlend;')
+    expect(NODE_VERT_SHADER).toContain('uniform vec3 u_dimTargetRgb;')
+    expect(NODE_VERT_SHADER).toContain('uniform float u_alphaScale;')
+
+    // 2. Frameless edge labels draw zero pill rectangles (fill/stroke) and use crisp halo strokeText + fillText
+    const nodes: GraphNodeInput[] = [
+      { id: 'f1', name: 'CheckoutController.cs', kind: 'file', file_path: 'cs/CheckoutController.cs', language: 'csharp' },
+      { id: 'c1', name: 'TaxCheckoutController', kind: 'class', file_path: 'cs/CheckoutController.cs', language: 'csharp' },
+      { id: 'm1', name: 'CalculateBatch', kind: 'method', file_path: 'cs/CheckoutController.cs', language: 'csharp' },
+    ]
+    const edges: GraphEdgeInput[] = [
+      { id: 'e1', source_id: 'f1', target_id: 'c1', kind: 'defines' },
+      { id: 'e2', source_id: 'c1', target_id: 'm1', kind: 'contains' },
+      { id: 'e3', source_id: 'f1', target_id: 'm1', kind: 'defines' },
+    ]
+    const scene = compileGraphScene(nodes, edges)
+    scene.posX.set([0, 260, -240])
+    scene.posY.set([-180, 140, 180])
+    scene.worldRadius.set([16, 15, 14])
+    const grid = new UniformSpatialGrid()
+    grid.rebuild(scene.posX, scene.posY, scene.worldRadius, scene.nodeCount)
+
+    const buffers = createVisualBuffers(scene.nodeCount, scene.edgeCount)
+    const state = {
+      ...DEFAULT_GRAPH_VISUAL_STATE,
+      theme: 'light' as const,
+      selectedNodeId: 'm1',
+      showEdgeLabels: true,
+      showNodeKindOnEdges: true,
+    }
+    evaluateGraphVisualState(scene, state, buffers)
+    expect(buffers.fgEdgeCount).toBe(2)
+    expect(buffers.cachedNodeColorKey).toContain('light|kind|3')
+
+    // Re-evaluating hover keeps cached color keys intact (0 hex reparsing)
+    const prevKey = buffers.cachedNodeColorKey
+    evaluateGraphVisualState(scene, { ...state, hoveredNodeId: 'c1' }, buffers)
+    expect(buffers.cachedNodeColorKey).toBe(prevKey)
+
+    let shapeFills = 0
+    let shapeStrokes = 0
+    const strokedTexts: string[] = []
+    const filledTexts: string[] = []
+    const mockCtx = {
+      font: '',
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineJoin: 'miter',
+      globalAlpha: 1,
+      setTransform() {},
+      clearRect() {},
+      save() {},
+      restore() {},
+      translate() {},
+      rotate() {},
+      beginPath() {},
+      moveTo() {},
+      lineTo() {},
+      quadraticCurveTo() {},
+      closePath() {},
+      arc() {},
+      fill() {
+        shapeFills += 1
+      },
+      stroke() {
+        shapeStrokes += 1
+      },
+      measureText(t: string) {
+        return { width: t.length * 60 }
+      },
+      strokeText(t: string) {
+        strokedTexts.push(t)
+      },
+      fillText(t: string) {
+        filledTexts.push(t)
+      },
+    } as unknown as CanvasRenderingContext2D
+
+    const cam = new GraphCamera()
+    cam.setViewportSize(1280, 800)
+    cam.setState({ x: 0, y: 0, zoom: 1.4 })
+    const overlay = new HiDpiLabelOverlay(document.createElement('canvas'), mockCtx)
+    overlay.resize(1280, 800, 2)
+    const stats = overlay.render(scene, state, buffers, cam, grid)
+
+    expect(stats.visibleEdgeLabels).toBeGreaterThanOrEqual(2)
+    expect(stats.collidingLabels).toBe(0)
+    // ZERO pill box fills or strokes drawn for edge labels!
+    expect(shapeFills).toBe(0)
+    expect(shapeStrokes).toBe(0)
+    expect(strokedTexts.some((t) => t === 'DEFINES' || t === 'CONTAINS')).toBe(true)
+    expect(filledTexts.some((t) => t === 'Method')).toBe(true)
   })
 })

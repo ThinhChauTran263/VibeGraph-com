@@ -658,7 +658,11 @@ export class HiDpiLabelOverlay {
     const seen = new Set<number>()
 
     if (spotlightActive) {
-      for (let e = 0; e < scene.edgeCount; e += 1) {
+      // O(deg) fast path over pre-indexed foreground spotlight edges (avoids scanning 60k+ edges)
+      const fgCount = visual.fgEdgeCount
+      const fgIdx = visual.fgEdgeIndices
+      for (let i = 0; i < fgCount; i += 1) {
+        const e = fgIdx[i]
         const ef = visual.edgeFlags[e]
         if ((ef & EdgeStateFlag.HIDDEN) !== 0 || (ef & EdgeStateFlag.DIMMED) !== 0) continue
         let pri = scene.edgePriority[e]
@@ -731,41 +735,42 @@ export class HiDpiLabelOverlay {
       if (totalW + 14 > visibleSpan * 1.05) continue
 
       const curvSign = curv >= 0 ? 1 : -1
-      const offsetPx = visual.edgeHalfWidth[e] + fontSize * (Math.abs(curv) < 1e-4 ? 0.68 : 0.72)
-      const pillW = totalW + 10
-      const pillH = fontSize + 5
+      const offsetPx = visual.edgeHalfWidth[e] + fontSize * (Math.abs(curv) < 1e-4 ? 0.6 : 0.64)
+      const spanW = totalW + 4
+      const spanH = fontSize + 2
       let labelX = apexX + (-dy / len) * curvSign * offsetPx
       let labelY = apexY + (dx / len) * curvSign * offsetPx
-      let reserved = this.occupancy.tryReserveRotatedSpan(labelX, labelY, pillW, pillH, spec.angleRad)
+      let reserved = this.occupancy.tryReserveRotatedSpan(labelX, labelY, spanW, spanH, spec.angleRad)
       if (!reserved && Math.abs(curv) < 1e-4) {
         // For straight single edges, fall back cleanly to the opposite tangent side before skipping
         labelX = apexX - (-dy / len) * curvSign * offsetPx
         labelY = apexY - (dx / len) * curvSign * offsetPx
-        reserved = this.occupancy.tryReserveRotatedSpan(labelX, labelY, pillW, pillH, spec.angleRad)
+        reserved = this.occupancy.tryReserveRotatedSpan(labelX, labelY, spanW, spanH, spec.angleRad)
       }
       if (!reserved) continue
 
+      // Frameless dual-color edge & node-kind typography with crisp canvas-matched halo (zero pill box)
       ctx.save()
       ctx.translate(labelX, labelY)
       ctx.rotate(spec.angleRad)
-      ctx.fillStyle = tokens.edgePillBgRgba
-      ctx.strokeStyle = tokens.edgePillBorderRgba
-      ctx.lineWidth = 0.85
-      this.drawRoundedRect(ctx, -pillW * 0.5, -pillH * 0.5, pillW, pillH, 4)
-      ctx.fill()
-      ctx.stroke()
-
       ctx.font = `600 ${fontSize}px ${tokens.fontMono}`
       ctx.textAlign = 'left'
       ctx.textBaseline = 'middle'
+      ctx.lineJoin = 'round'
+      ctx.lineWidth = 3.2
+      ctx.strokeStyle = tokens.labelHaloRgba
+
       const startX = -totalW * 0.5
+      ctx.strokeText(spec.leftText, startX, 0.5)
       ctx.fillStyle = spec.leftColor
       ctx.fillText(spec.leftText, startX, 0.5)
       if (spec.separator) {
+        ctx.strokeText(spec.separator, startX + wLeft, 0.5)
         ctx.fillStyle = tokens.edgeSepHex
         ctx.fillText(spec.separator, startX + wLeft, 0.5)
       }
       if (spec.rightText) {
+        ctx.strokeText(spec.rightText, startX + wLeft + wSep, 0.5)
         ctx.fillStyle = spec.rightColor
         ctx.fillText(spec.rightText, startX + wLeft + wSep, 0.5)
       }

@@ -31,6 +31,12 @@ export interface EvaluatedVisualBuffers {
   edgeDimRgb: Float32Array
   edgeHalfWidth: Float32Array
   edgePulse: Float32Array
+  /** Compact list of foreground (non-hidden, non-dimmed) edge indices for O(deg) spotlight label lookup. */
+  fgEdgeIndices: Int32Array
+  fgEdgeCount: number
+  /** Memoization keys skipping redundant hex parsing & RGB mixing on hover/selection changes. */
+  cachedNodeColorKey: string
+  cachedEdgeColorKey: string
   hasActiveSpotlight: boolean
   visibleNodeCount: number
   visibleEdgeCount: number
@@ -49,6 +55,10 @@ export function createVisualBuffers(nodeCount: number, edgeCount: number): Evalu
     edgeDimRgb: new Float32Array(edgeCount * 3),
     edgeHalfWidth: new Float32Array(edgeCount),
     edgePulse: new Float32Array(edgeCount),
+    fgEdgeIndices: new Int32Array(edgeCount),
+    fgEdgeCount: 0,
+    cachedNodeColorKey: '',
+    cachedEdgeColorKey: '',
     hasActiveSpotlight: false,
     visibleNodeCount: nodeCount,
     visibleEdgeCount: edgeCount,
@@ -267,6 +277,16 @@ export function evaluateGraphVisualState(
 
   let visibleNodes = 0
   let visibleEdges = 0
+  let fgEdgeCount = 0
+
+  // Memoize static RGB color buffers across hover/selection churn (zero hex parsing on hover!)
+  const nodeColorKey = hasImpact ? '' : `${state.theme}|${state.colorMode}|${n}`
+  const recomputeNodeColors = nodeColorKey === '' || out.cachedNodeColorKey !== nodeColorKey
+  if (recomputeNodeColors) out.cachedNodeColorKey = nodeColorKey
+
+  const edgeColorKey = `${state.theme}|${spotlightActive ? 1 : 0}|${eCount}`
+  const recomputeEdgeColors = out.cachedEdgeColorKey !== edgeColorKey
+  if (recomputeEdgeColors) out.cachedEdgeColorKey = edgeColorKey
 
   for (let i = 0; i < n; i += 1) {
     const f = nodeFlags[i]
@@ -276,18 +296,20 @@ export function evaluateGraphVisualState(
     if (!isFg) nodeFlags[i] |= NodeStateFlag.DIMMED
     else if (spotlightActive) out.highlightedKinds.add(scene.nodeKinds[i])
 
-    const depth = state.impactDepthByNodeId?.get(scene.nodeIds[i])
-    const hex = resolveNodeColorHex(scene, i, state, depth)
-    const baseRgb: RgbTuple = parseHexToRgb(hex)
-    const dimRgb: RgbTuple = mixHexRgb(hex, tokens.canvasBgHex, tokens.dimMixWeight)
+    const depth = hasImpact ? state.impactDepthByNodeId?.get(scene.nodeIds[i]) : undefined
+    if (recomputeNodeColors) {
+      const hex = resolveNodeColorHex(scene, i, state, depth)
+      const baseRgb: RgbTuple = parseHexToRgb(hex)
+      const dimRgb: RgbTuple = mixHexRgb(hex, tokens.canvasBgHex, tokens.dimMixWeight)
 
-    const off = i * 3
-    out.nodeBaseRgb[off] = baseRgb.r / 255
-    out.nodeBaseRgb[off + 1] = baseRgb.g / 255
-    out.nodeBaseRgb[off + 2] = baseRgb.b / 255
-    out.nodeDimRgb[off] = dimRgb.r / 255
-    out.nodeDimRgb[off + 1] = dimRgb.g / 255
-    out.nodeDimRgb[off + 2] = dimRgb.b / 255
+      const off = i * 3
+      out.nodeBaseRgb[off] = baseRgb.r / 255
+      out.nodeBaseRgb[off + 1] = baseRgb.g / 255
+      out.nodeBaseRgb[off + 2] = baseRgb.b / 255
+      out.nodeDimRgb[off] = dimRgb.r / 255
+      out.nodeDimRgb[off + 1] = dimRgb.g / 255
+      out.nodeDimRgb[off + 2] = dimRgb.b / 255
+    }
 
     if ((f & NodeStateFlag.SELECTED) !== 0) {
       out.nodeRingStrength[i] = 1.0
@@ -306,29 +328,37 @@ export function evaluateGraphVisualState(
 
   const overviewSlateHex = state.theme === 'dark' ? '#334155' : '#94A3B8'
   const overviewDesatWeight = state.theme === 'dark' ? 0.20 : 0.24
+  const fgEdgeIndices = out.fgEdgeIndices
 
   for (let e = 0; e < eCount; e += 1) {
     const f = edgeFlags[e]
     if ((f & EdgeStateFlag.HIDDEN) !== 0) continue
     visibleEdges += 1
     const isFg = (f & EdgeStateFlag.FOREGROUND) !== 0
-    if (!isFg) edgeFlags[e] |= EdgeStateFlag.DIMMED
+    if (!isFg) {
+      edgeFlags[e] |= EdgeStateFlag.DIMMED
+    } else if (spotlightActive) {
+      fgEdgeIndices[fgEdgeCount] = e
+      fgEdgeCount += 1
+    }
 
-    const hex = getEdgeKindColor(scene.edgeKinds[e], state.theme)
-    // Preserve luminous Cosmograph-silk chromatic identity in overview (calm 20% slate blend);
-    // keep spotlight/flow/impact edges 100% pure semantic hex.
-    const baseRgb = spotlightActive
-      ? parseHexToRgb(hex)
-      : mixHexRgb(hex, overviewSlateHex, overviewDesatWeight)
-    const dimRgb = mixHexRgb(hex, tokens.canvasBgHex, tokens.dimEdgeMixWeight)
+    if (recomputeEdgeColors) {
+      const hex = getEdgeKindColor(scene.edgeKinds[e], state.theme)
+      // Preserve luminous Cosmograph-silk chromatic identity in overview (calm 20% slate blend);
+      // keep spotlight/flow/impact edges 100% pure semantic hex.
+      const baseRgb = spotlightActive
+        ? parseHexToRgb(hex)
+        : mixHexRgb(hex, overviewSlateHex, overviewDesatWeight)
+      const dimRgb = mixHexRgb(hex, tokens.canvasBgHex, tokens.dimEdgeMixWeight)
 
-    const off = e * 3
-    out.edgeBaseRgb[off] = baseRgb.r / 255
-    out.edgeBaseRgb[off + 1] = baseRgb.g / 255
-    out.edgeBaseRgb[off + 2] = baseRgb.b / 255
-    out.edgeDimRgb[off] = dimRgb.r / 255
-    out.edgeDimRgb[off + 1] = dimRgb.g / 255
-    out.edgeDimRgb[off + 2] = dimRgb.b / 255
+      const off = e * 3
+      out.edgeBaseRgb[off] = baseRgb.r / 255
+      out.edgeBaseRgb[off + 1] = baseRgb.g / 255
+      out.edgeBaseRgb[off + 2] = baseRgb.b / 255
+      out.edgeDimRgb[off] = dimRgb.r / 255
+      out.edgeDimRgb[off + 1] = dimRgb.g / 255
+      out.edgeDimRgb[off + 2] = dimRgb.b / 255
+    }
 
     if ((f & EdgeStateFlag.FLOW) !== 0) {
       out.edgeHalfWidth[e] = 1.28
@@ -342,6 +372,7 @@ export function evaluateGraphVisualState(
     }
   }
 
+  out.fgEdgeCount = fgEdgeCount
   out.visibleNodeCount = visibleNodes
   out.visibleEdgeCount = visibleEdges
 }

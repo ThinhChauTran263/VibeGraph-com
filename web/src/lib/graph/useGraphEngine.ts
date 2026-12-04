@@ -80,6 +80,19 @@ const OVERLAY_OR_UNIFORM_ONLY_KEYS: ReadonlySet<string> = new Set([
   'nodeSizeScale',
 ])
 
+const PREWARM_MODE_ORDER: readonly GraphLayoutMode[] = [
+  'galaxy',
+  'obsidian',
+  'cosmograph',
+  'organic',
+  'chord',
+  'radial',
+  'concentric',
+  'layered',
+]
+const PREWARM_MAX_NODES = 5_000
+const METRICS_THROTTLE_MS = 100
+
 export interface UseGraphEngineReturn extends GraphEngineAPI {
   layoutRunning: Ref<boolean>
   layoutMode: Ref<GraphLayoutMode>
@@ -116,6 +129,9 @@ export function useGraphEngine(
   const camera = new GraphCamera()
   const spatialGrid = new UniformSpatialGrid()
   let runner: HierarchicalLayoutRunner | null = null
+  let prewarmRunner: HierarchicalLayoutRunner | null = null
+  let prewarmTimer: ReturnType<typeof setTimeout> | null = null
+  let prewarmToken = 0
   let renderer: WebGL2GraphRenderer | null = null
   let labelOverlay: HiDpiLabelOverlay | null = null
   let webglCanvas: HTMLCanvasElement | null = null
@@ -130,10 +146,93 @@ export function useGraphEngine(
   let hasValidLayout = false
   let activeFingerprint = ''
   let layoutGeneration = 0
+  let labelsDirty = true
+  let lastLabelStats = { visibleLabels: 0, visibleEdgeLabels: 0, collidingLabels: 0 }
+  let lastMetricsEmitMs = 0
   const positionCacheByMode = new Map<
     GraphLayoutMode,
     Map<string, { x: number; y: number; r: number }>
   >()
+
+  function cancelPrewarm(): void {
+    prewarmToken += 1
+    if (prewarmTimer !== null) {
+      clearTimeout(prewarmTimer)
+      prewarmTimer = null
+    }
+    prewarmRunner?.cancel()
+  }
+
+  function scheduleIdleLayoutPrewarm(targetScene: GraphSceneData, activeMode: GraphLayoutMode): void {
+    cancelPrewarm()
+    if (
+      disposed ||
+      typeof Worker === 'undefined' ||
+      targetScene.nodeCount === 0 ||
+      targetScene.nodeCount > PREWARM_MAX_NODES ||
+      !activeFingerprint
+    ) {
+      return
+    }
+    const token = prewarmToken
+    const fp = activeFingerprint
+    const remaining = PREWARM_MODE_ORDER.filter((m) => m !== activeMode)
+    let cursor = 0
+
+    const step = () => {
+      prewarmTimer = null
+      if (disposed || token !== prewarmToken || scene !== targetScene) return
+      if (layoutRunning.value || isPaused()) {
+        prewarmTimer = setTimeout(step, 350)
+        return
+      }
+      while (cursor < remaining.length) {
+        const nextMode = remaining[cursor]
+        cursor += 1
+        const modeKey = buildLayoutCacheKey(fp, nextMode)
+        if (loadCachedLayoutSync(modeKey, targetScene.nodeCount)) continue
+
+        void loadCachedLayout(modeKey, targetScene.nodeCount).then((idbHit) => {
+          if (disposed || token !== prewarmToken || scene !== targetScene) return
+          if (idbHit) {
+            prewarmTimer = setTimeout(step, 40)
+            return
+          }
+          const layoutNodes: LayoutNodeInput[] = Array.from(
+            { length: targetScene.nodeCount },
+            (_, i) => ({
+              id: targetScene.nodeIds[i],
+              name: targetScene.nodeLabels[i],
+              kind: targetScene.nodeKinds[i],
+              filePath: targetScene.nodeFilePaths[i],
+              clusterId: targetScene.nodeClusterIds[i],
+            }),
+          )
+          const layoutEdges: LayoutEdgeInput[] = Array.from(
+            { length: targetScene.edgeCount },
+            (_, e) => ({
+              sourceIdx: targetScene.edgeSource[e],
+              targetIdx: targetScene.edgeTarget[e],
+              kind: targetScene.edgeKinds[e],
+            }),
+          )
+          const layoutClusters: LayoutClusterInput[] = targetScene.clusters.map((c) => ({
+            id: c.id,
+            label: c.label,
+          }))
+          if (!prewarmRunner) prewarmRunner = createHierarchicalLayoutRunner()
+          void prewarmRunner.run(layoutNodes, layoutEdges, layoutClusters, nextMode).then((res) => {
+            if (disposed || token !== prewarmToken || scene !== targetScene) return
+            if (res) void saveCachedLayout(modeKey, res)
+            prewarmTimer = setTimeout(step, 140)
+          })
+        })
+        return
+      }
+    }
+
+    prewarmTimer = setTimeout(step, 260)
+  }
 
   function getPositionCacheForMode(
     mode: GraphLayoutMode,
@@ -290,11 +389,13 @@ export function useGraphEngine(
     camera.setViewportSize(w, h)
     renderer?.resize(w, h, dpr)
     labelOverlay?.resize(w, h, dpr)
+    labelsDirty = true
     requestRender()
   }
 
   function syncVisualAndUpload(snapTransition = false): void {
     if (!scene || !visual) return
+    labelsDirty = true
     evaluateGraphVisualState(scene, visualState, visual)
     if (hasValidLayout) {
       renderer?.syncSceneBuffers(scene, visualState, visual, snapTransition)
@@ -363,9 +464,15 @@ export function useGraphEngine(
       Boolean(visualState.flowStepByNodeId && visualState.flowStepByNodeId.size > 0) &&
       !reduced
 
+    const willContinue =
+      camera.isMoving() ||
+      (hasValidLayout && (renderer?.isTransitioning(nowMs) ?? false)) ||
+      hasPulse ||
+      dirty
+
     if (dirty || camMoved || transitioning || hasPulse) {
       dirty = false
-      renderFrame(nowMs)
+      renderFrame(nowMs, camMoved, !willContinue)
     }
 
     if (
@@ -378,14 +485,24 @@ export function useGraphEngine(
     }
   }
 
-  function renderFrame(nowMs: number): void {
+  function renderFrame(nowMs: number, camMoved = true, flushMetrics = true): void {
     const t0 = performance.now()
+    const camChanged =
+      camMoved ||
+      camera.x !== lastCamEmitX ||
+      camera.y !== lastCamEmitY ||
+      camera.zoom !== lastCamEmitZoom
+
     if (scene && visual && hasValidLayout) {
       renderer?.render(camera, visualState, nowMs)
-      const labelStats = labelOverlay?.render(scene, visualState, visual, camera, spatialGrid) ?? {
-        visibleLabels: 0,
-        visibleEdgeLabels: 0,
-        collidingLabels: 0,
+      // Skip Canvas2D label occupancy & text rasterization completely (0.00ms) during pure GPU animations
+      if (labelsDirty || camChanged) {
+        labelsDirty = false
+        lastLabelStats = labelOverlay?.render(scene, visualState, visual, camera, spatialGrid) ?? {
+          visibleLabels: 0,
+          visibleEdgeLabels: 0,
+          collidingLabels: 0,
+        }
       }
 
       lastFrameMs = Math.round((performance.now() - t0) * 100) / 100
@@ -398,28 +515,34 @@ export function useGraphEngine(
         fpsWindowStart = nowMs
       }
 
-      metrics.value = {
-        nodeCount: scene.nodeCount,
-        edgeCount: scene.edgeCount,
-        visibleNodes: visual.visibleNodeCount,
-        visibleEdges: visual.visibleEdgeCount,
-        overlapPairs: lastLayoutMetrics?.overlapPairs ?? 0,
-        minGapRatio: lastLayoutMetrics?.minGapRatio ?? 1,
-        layoutMs: lastLayoutMetrics?.durationMs ?? 0,
-        layoutRunning: layoutRunning.value,
-        lastFrameMs,
-        fps: measuredFps,
-        visibleLabels: labelStats.visibleLabels,
-        visibleEdgeLabels: labelStats.visibleEdgeLabels,
-        collidingLabels: labelStats.collidingLabels,
-        zoom: Math.round(camera.zoom * 1000) / 1000,
-        rendererMode: renderer?.mode ?? 'headless',
-        layoutMode: layoutMode.value,
+      // Throttle reactive Vue metrics emissions during continuous motion; flush synchronously on settle
+      if (flushMetrics || nowMs - lastMetricsEmitMs >= METRICS_THROTTLE_MS) {
+        lastMetricsEmitMs = nowMs
+        metrics.value = {
+          nodeCount: scene.nodeCount,
+          edgeCount: scene.edgeCount,
+          visibleNodes: visual.visibleNodeCount,
+          visibleEdges: visual.visibleEdgeCount,
+          overlapPairs: lastLayoutMetrics?.overlapPairs ?? 0,
+          minGapRatio: lastLayoutMetrics?.minGapRatio ?? 1,
+          layoutMs: lastLayoutMetrics?.durationMs ?? 0,
+          layoutRunning: layoutRunning.value,
+          lastFrameMs,
+          fps: measuredFps,
+          visibleLabels: lastLabelStats.visibleLabels,
+          visibleEdgeLabels: lastLabelStats.visibleEdgeLabels,
+          collidingLabels: lastLabelStats.collidingLabels,
+          zoom: Math.round(camera.zoom * 1000) / 1000,
+          rendererMode: renderer?.mode ?? 'headless',
+          layoutMode: layoutMode.value,
+        }
+        publishQaHook()
       }
-      publishQaHook()
     } else {
       renderer?.clear(visualState.theme)
       labelOverlay?.clear()
+      labelsDirty = true
+      lastLabelStats = { visibleLabels: 0, visibleEdgeLabels: 0, collidingLabels: 0 }
       metrics.value = {
         ...metrics.value,
         layoutRunning: layoutRunning.value,
@@ -504,6 +627,7 @@ export function useGraphEngine(
       overlapCount: settledMetrics.overlapPairs,
     })
     callbacks.onLayoutSettled?.(settledMetrics)
+    scheduleIdleLayoutPrewarm(targetScene, mode)
   }
 
   function runLayoutForActiveScene(
@@ -574,6 +698,7 @@ export function useGraphEngine(
   ): void {
     ensureCanvases()
     clearStaleHover()
+    cancelPrewarm()
     layoutGeneration += 1
     const gen = layoutGeneration
 
@@ -724,6 +849,7 @@ export function useGraphEngine(
     clearStaleHover()
     if (mode === layoutMode.value && hasValidLayout && !layoutRunning.value) return
     layoutMode.value = mode
+    cancelPrewarm()
     metrics.value = { ...metrics.value, layoutMode: mode }
     publishQaHook()
 
@@ -781,6 +907,7 @@ export function useGraphEngine(
       }
     }
     if (overlayOrUniformOnly) {
+      labelsDirty = true
       requestRender()
       return
     }
@@ -789,6 +916,7 @@ export function useGraphEngine(
 
   function recomputeLayout(): void {
     clearStaleHover()
+    cancelPrewarm()
     const mode = layoutMode.value
     getPositionCacheForMode(mode).clear()
     if (activeFingerprint) {
@@ -863,6 +991,9 @@ export function useGraphEngine(
 
   function dispose(): void {
     disposed = true
+    cancelPrewarm()
+    prewarmRunner?.dispose()
+    prewarmRunner = null
     layoutGeneration += 1
     if (rafId !== null && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(rafId)
