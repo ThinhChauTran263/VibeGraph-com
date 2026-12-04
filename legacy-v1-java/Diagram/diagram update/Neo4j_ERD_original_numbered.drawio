@@ -1,0 +1,92 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" modified="2026-09-02T00:00:00.000Z" agent="VibeGraph numbering helper" version="24.7.17">
+  <diagram id="neo4j-original-numbered" name="Neo4j ERD - Numbered">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="3400" pageHeight="1200" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Neo4j ERD - đánh số theo thứ tự trái sang phải, trên xuống dưới" style="text;html=1;strokeColor=none;fillColor=none;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="80" y="30" width="3000" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="project" value="1. :Project&#10;id/projectId/fullName/name/path&#13;&#10;createdAt?/lastAnalyzedAt?" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontSize=14;spacing=7;" vertex="1" parent="1">
+          <mxGeometry x="70" y="130" width="350" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="package" value="2. :Package&#10;projectId/fullName/name" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontSize=14;spacing=7;" vertex="1" parent="1">
+          <mxGeometry x="480" y="130" width="350" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="file" value="3. :File&#10;projectId/filePath/name" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontSize=14;spacing=7;" vertex="1" parent="1">
+          <mxGeometry x="890" y="130" width="350" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="type" value="5. :Class / :Interface / :Enum / :Record / :DBModel&#10;projectId/fullName/name/springLayer?" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontSize=14;spacing=7;" vertex="1" parent="1">
+          <mxGeometry x="1300" y="130" width="350" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="method" value="6. :Method / :Constructor&#10;projectId/fullName/name/paramTypes" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontSize=14;spacing=7;" vertex="1" parent="1">
+          <mxGeometry x="1710" y="130" width="350" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="member" value="9. :Field / :LocalVariable&#10;projectId/fullName/name" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontSize=14;spacing=7;" vertex="1" parent="1">
+          <mxGeometry x="2120" y="130" width="350" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="annotation" value="8. :Annotation&#10;projectId/fullName/name" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontSize=14;spacing=7;" vertex="1" parent="1">
+          <mxGeometry x="2530" y="130" width="350" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="endpoint" value="7. :APIEndpoint&#10;projectId/httpMethod/routePath&#13;&#10;runtime count 620" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontSize=14;spacing=7;" vertex="1" parent="1">
+          <mxGeometry x="2940" y="130" width="350" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="route" value="4. :Route&#10;V1 route_unique + route_path&#13;&#10;runtime count 0" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontSize=14;spacing=7;" vertex="1" parent="1">
+          <mxGeometry x="2940" y="430" width="350" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="external" value="10. :External&#10;projectId/fullName/name" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontSize=14;spacing=7;" vertex="1" parent="1">
+          <mxGeometry x="2530" y="430" width="350" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-0" value="CONTAINS" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="project" target="package">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-1" value="CONTAINS" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="package" target="file">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-2" value="DEFINES current emitter" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="file" target="type">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-3" value="HAS_METHOD" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="type" target="method">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-4" value="HAS_FIELD" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="type" target="member">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-5" value="HAS_INNER / EXTENDS / IMPLEMENTS / HAS_RELATION / INJECTS" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="type" target="type">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-6" value="CALLS / RESOLVES_TO / OVERRIDES / STEP_IN_FLOW" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="method" target="method">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-7" value="RETURNS / THROWS / PARAMETER_TYPE / INSTANTIATES / CATCHES" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="method" target="type">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-8" value="READS / WRITES" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="method" target="member">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-9" value="IMPORTS" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="type" target="type">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-10" value="IMPORTS / INJECTS" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="type" target="external">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-11" value="IMPORTS" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="type" target="package">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-12" value="TYPE_OF" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="member" target="type">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-13" value="HANDLES_ROUTE" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="method" target="endpoint">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-14" value="ANNOTATED_BY legacy persisted" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;endArrow=open;" edge="1" parent="1" source="type" target="annotation">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="neo-note" value="Runtime 2026-08-14T10:12:42+07:00: 56,724 nodes / 116,987 relationships. ANNOTATED_BY=1,712 is legacy persisted data. Current DEFINES emits File -&gt; Class/Interface/Enum/Record/DBModel; runtime contains older endpoints. V1 exact constraints/indexes and V2 Symbol indexes are listed in canonical PlantUML." style="shape=note;whiteSpace=wrap;html=1;fillColor=#fffbea;strokeColor=#ca8a04;fontSize=12;align=left;verticalAlign=top;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="270" y="930" width="2780" height="150" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -1,0 +1,52 @@
+{
+  "name": "n8n-nodes-vibegraph",
+  "version": "0.2.0",
+  "description": "Official VibeGraph community nodes for n8n: multi-language Code Property Graph blast-radius impact analysis, execution flow querying, symbol context, git diff risk detection, failure-path root-cause triage, and real-time SSE/webhook triggers.",
+  "keywords": [
+    "n8n-community-node-package",
+    "vibegraph",
+    "code-property-graph",
+    "blast-radius",
+    "impact-analysis",
+    "mcp",
+    "ast",
+    "tree-sitter",
+    "static-analysis",
+    "ai-agent"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/vibegraph/vibegraph",
+  "author": {
+    "name": "VibeGraph Platform Team"
+  },
+  "main": "index.js",
+  "files": [
+    "dist"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "dist/credentials/VibeGraphApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/VibeGraph/VibeGraph.node.js",
+      "dist/nodes/VibeGraphTrigger/VibeGraphTrigger.node.js"
+    ]
+  },
+  "scripts": {
+    "build": "tsc && node scripts/copy-assets.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test test/vibegraph-nodes-and-workflows.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "n8n-workflow": "^2.16.0",
+    "typescript": "^5.8.3"
+  }
+}

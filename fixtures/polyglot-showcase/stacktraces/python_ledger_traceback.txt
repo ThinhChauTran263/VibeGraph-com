@@ -1,0 +1,12 @@
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/site-packages/fastapi/routing.py", line 299, in app
+    raw_response = await run_endpoint_function(dependant=dependant, values=values)
+  File "py/order_service.py", line 42, in post_settlement
+    return _default_service.settle_entries(entries)
+  File "py/order_service.py", line 27, in settle_entries
+    return list(map(lambda entry: self.ledger.record_entry(entry), batch))
+  File "py/order_service.py", line 27, in <lambda>
+    return list(map(lambda entry: self.ledger.record_entry(entry), batch))
+  File "py/ledger.py", line 29, in record_entry
+    raise ValueError("Zero-amount ledger entry is prohibited")
+ValueError: Zero-amount ledger entry is prohibited

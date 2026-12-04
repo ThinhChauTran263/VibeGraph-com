@@ -1,0 +1,11 @@
+# Codex MCP Configuration (`~/.codex/config.toml`)
+# Preferred zero-RAM-duplication mode when `vibegraph serve` is running locally on 127.0.0.1:8585:
+
+[mcp_servers.vibegraph]
+url = "http://127.0.0.1:8585/mcp"
+
+# Optional standalone stdio mode (spawns `vibegraph mcp` directly without a background server):
+# [mcp_servers.vibegraph_stdio]
+# command = "vibegraph"
+# args = ["mcp"]
+# env = { VIBEGRAPH_LOW_MEMORY = "1" }

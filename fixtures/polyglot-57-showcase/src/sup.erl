@@ -1,0 +1,2 @@
+-module(sup).
+start() -> ok.

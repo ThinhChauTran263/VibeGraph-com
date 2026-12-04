@@ -1,0 +1,19 @@
+[package]
+name = "vg-graph"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "High-speed petgraph Code Property Graph engine with 4-tier scope/import/dispatch resolution, Louvain clustering, execution flow tracing, and blast-radius impact scoring"
+
+[dependencies]
+vg-core = { workspace = true }
+vg-lang = { workspace = true }
+petgraph = { workspace = true }
+rustc-hash = { workspace = true }
+sha2 = { workspace = true }
+regex = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

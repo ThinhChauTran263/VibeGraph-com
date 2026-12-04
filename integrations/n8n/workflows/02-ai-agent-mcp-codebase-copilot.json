@@ -1,0 +1,434 @@
+{
+  "name": "02 - AI Agent MCP Codebase Copilot (vg-mcp Streamable HTTP)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## VibeGraph Workflow 02: AI Agent MCP Codebase Copilot\nConnects an **n8n AI Agent** directly to `vg-mcp`'s **Streamable HTTP MCP** endpoint (`/mcp`) for interactive chat and Slack / Discord / Microsoft Teams engineering Q&A.\n\n**Exposed MCP Tools (`vg-mcp`):**\n- `vibegraph_query` (hybrid BM25 + semantic search & execution flows)\n- `vibegraph_context` (360-degree symbol callers, callees, cluster & source)\n- `vibegraph_impact` (upstream/downstream blast radius & risk scoring)\n- `vibegraph_detect_changes` (git diff -> affected symbols & tests)\n- `vibegraph_rename_plan` (multi-file graph-safe rename planner)\n- `vibegraph_explain_failure_path` (stacktrace root-cause tracer)",
+        "height": 260,
+        "width": 680,
+        "color": 5
+      },
+      "id": "b2000002-0002-4000-8000-000000000001",
+      "name": "Sticky Note - MCP Copilot Architecture",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "public": false,
+        "options": {
+          "title": "VibeGraph Polyglot Codebase Copilot",
+          "subtitle": "Ask about architecture, execution flows, blast radius, or stacktraces across 13 languages"
+        }
+      },
+      "id": "b2000002-0002-4000-8000-000000000002",
+      "name": "Local Studio Chat Trigger",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        180,
+        340
+      ],
+      "webhookId": "vg-copilot-local-chat"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vibegraph-copilot",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b2000002-0002-4000-8000-000000000003",
+      "name": "Slack / Discord / Teams Bot Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        180,
+        540
+      ],
+      "webhookId": "vg-copilot-channel-bot"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst body = raw.body ?? raw;\n\n// Handle Slack Events API URL verification challenge immediately\nif (body.type === 'url_verification' && body.challenge) {\n  return [{\n    json: {\n      is_slack_challenge: true,\n      challenge: body.challenge,\n      is_webhook: true,\n      question: '',\n      session_id: 'slack-challenge'\n    }\n  }];\n}\n\n// Built-in n8n Chat Trigger input\nif (typeof raw.chatInput === 'string') {\n  return [{\n    json: {\n      is_slack_challenge: false,\n      is_webhook: false,\n      platform: 'n8n_chat',\n      question: raw.chatInput,\n      repo_id: String(raw.repo_id ?? 'default'),\n      session_id: String(raw.sessionId ?? 'local-studio-session'),\n      reply_webhook_url: ''\n    }\n  }];\n}\n\n// Slack Slash Command / Event, Discord Interaction, or Microsoft Teams Outgoing Webhook\nconst platform = body.command || body.event ? 'slack' : (body.guild_id ? 'discord' : (body.serviceUrl ? 'teams' : 'webhook'));\nconst rawQuestion =\n  body.text ??\n  body.event?.text ??\n  body.data?.options?.[0]?.value ??\n  body.question ??\n  'Summarize the indexed repository architecture, top functional clusters, and main execution flows.';\n\nconst cleanedQuestion = String(rawQuestion).replace(/^<@[^>]+>\\s*/, '').trim();\nconst sessionId = String(\n  body.thread_ts ??\n  body.event?.thread_ts ??\n  body.channel_id ??\n  body.conversation?.id ??\n  body.session_id ??\n  `channel-${Date.now()}`\n);\n\nreturn [{\n  json: {\n    is_slack_challenge: false,\n    is_webhook: true,\n    platform,\n    question: cleanedQuestion,\n    repo_id: String(body.repo_id ?? 'default'),\n    session_id: sessionId,\n    reply_webhook_url: String(body.response_url ?? '')\n  }\n}];"
+      },
+      "id": "b2000002-0002-4000-8000-000000000004",
+      "name": "Normalize Engineering Question",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-slack-challenge",
+              "leftValue": "={{ $json.is_slack_challenge }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2000002-0002-4000-8000-000000000005",
+      "name": "Is Slack URL Challenge?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        700,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ challenge: $json.challenge }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "b2000002-0002-4000-8000-000000000006",
+      "name": "Respond Slack Challenge",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        940,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ ($env.VIBEGRAPH_URL || 'http://127.0.0.1:8585') + '/api/v1/health' }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "id": "b2000002-0002-4000-8000-000000000007",
+      "name": "Fetch Indexed Repos & Health",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        940,
+        480
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Normalize Engineering Question').item.json.question }}",
+        "options": {
+          "systemMessage": "=You are VibeGraph Codebase Copilot, an architectural & code-intelligence assistant connected directly to `vg-mcp` over Streamable HTTP.\n\nActive VibeGraph Server Health & Indexed Repositories: {{ JSON.stringify($json) }}\nTarget Repository Hint: {{ $('Normalize Engineering Question').item.json.repo_id }}\n\nFollow this strict investigation workflow using your MCP tools:\n1. Start with `vibegraph_query` to locate relevant symbols, functional clusters, and end-to-end execution flows (`processes`).\n2. Call `vibegraph_context` on key symbols to inspect exact callers, callees, cluster cohesion, and bounded source snippets.\n3. Before recommending any refactor, signature edit, or deletion, call `vibegraph_impact` (or `vibegraph_rename_plan` for renames) and report the exact `risk_level` (`LOW`|`MEDIUM`|`HIGH`|`CRITICAL`) and `affected_processes`.\n4. If the user shares an exception or panic trace, call `vibegraph_explain_failure_path`.\n\nAlways cite exact `file_path:start_line-end_line` locations and execution flow names."
+        }
+      },
+      "id": "b2000002-0002-4000-8000-000000000008",
+      "name": "VibeGraph MCP Copilot Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1200,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "={{ $env.OPENAI_MODEL || 'gpt-4o-mini' }}",
+          "mode": "id"
+        },
+        "options": {
+          "temperature": 0.1
+        }
+      },
+      "id": "b2000002-0002-4000-8000-000000000009",
+      "name": "Copilot Chat LLM",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1080,
+        720
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "openai-default-cred",
+          "name": "OpenAI / Local Ollama Compatible"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Normalize Engineering Question').item.json.session_id }}",
+        "contextWindowLength": 10
+      },
+      "id": "b2000002-0002-4000-8000-000000000010",
+      "name": "Thread Window Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        1260,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "endpointUrl": "={{ $env.VIBEGRAPH_MCP_URL || 'http://127.0.0.1:8585/mcp' }}",
+        "serverTransport": "httpStreamable",
+        "include": "selected",
+        "includeTools": [
+          "vibegraph_query",
+          "vibegraph_context",
+          "vibegraph_impact",
+          "vibegraph_detect_changes",
+          "vibegraph_rename_plan",
+          "vibegraph_explain_failure_path"
+        ],
+        "options": {}
+      },
+      "id": "b2000002-0002-4000-8000-000000000011",
+      "name": "vg-mcp Streamable HTTP Client",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.4,
+      "position": [
+        1440,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-is-webhook-reply",
+              "leftValue": "={{ $('Normalize Engineering Question').item.json.is_webhook }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2000002-0002-4000-8000-000000000012",
+      "name": "Triggered via Channel Webhook?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const answer = $input.first().json.output ?? '';\nconst meta = $('Normalize Engineering Question').first().json;\n\nreturn [{\n  json: {\n    platform: meta.platform,\n    session_id: meta.session_id,\n    text: answer,\n    content: answer,\n    response_type: 'in_channel',\n    reply_webhook_url: meta.reply_webhook_url\n  }\n}];"
+      },
+      "id": "b2000002-0002-4000-8000-000000000013",
+      "name": "Format Slack / Discord / Teams Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ text: $json.text, content: $json.content, response_type: 'in_channel', session_id: $json.session_id }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "b2000002-0002-4000-8000-000000000014",
+      "name": "Respond Channel Copilot Answer",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2020,
+        380
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Local Studio Chat Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize Engineering Question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack / Discord / Teams Bot Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Engineering Question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Engineering Question": {
+      "main": [
+        [
+          {
+            "node": "Is Slack URL Challenge?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Slack URL Challenge?": {
+      "main": [
+        [
+          {
+            "node": "Respond Slack Challenge",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fetch Indexed Repos & Health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Indexed Repos & Health": {
+      "main": [
+        [
+          {
+            "node": "VibeGraph MCP Copilot Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Copilot Chat LLM": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "VibeGraph MCP Copilot Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Thread Window Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "VibeGraph MCP Copilot Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "vg-mcp Streamable HTTP Client": {
+      "ai_tool": [
+        [
+          {
+            "node": "VibeGraph MCP Copilot Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "VibeGraph MCP Copilot Agent": {
+      "main": [
+        [
+          {
+            "node": "Triggered via Channel Webhook?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triggered via Channel Webhook?": {
+      "main": [
+        [
+          {
+            "node": "Format Slack / Discord / Teams Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Format Slack / Discord / Teams Reply": {
+      "main": [
+        [
+          {
+            "node": "Respond Channel Copilot Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "22222222-2222-4222-8222-222222222202",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "vibegraph-next-n8n-suite"
+  },
+  "tags": [
+    {
+      "name": "vibegraph"
+    },
+    {
+      "name": "mcp"
+    },
+    {
+      "name": "ai-copilot"
+    }
+  ]
+}

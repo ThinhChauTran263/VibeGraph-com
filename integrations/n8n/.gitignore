@@ -1,0 +1,10 @@
+# Node dependencies & build artifacts
+node_modules/
+n8n-nodes-vibegraph/node_modules/
+n8n-nodes-vibegraph/dist/
+n8n-nodes-vibegraph/*.tgz
+.env
+.env.n8n
+!.env.n8n.example
+.DS_Store
+Thumbs.db

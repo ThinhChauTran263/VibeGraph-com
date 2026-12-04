@@ -1,0 +1,425 @@
+{
+  "manifest_version": "2.0.0",
+  "repo_id": "polyglot-showcase",
+  "description": "13-Language Polyglot Code Property Graph (CPG), Lambda/Closure Call-Graph, Interface Dispatch, HTTP Route & Stacktrace Ground-Truth Corpus for VibeGraph.",
+  "benchmark_targets": {
+    "total_languages": 13,
+    "total_source_files": 28,
+    "max_index_wall_time_ms_warm": 250,
+    "max_rss_delta_mb": 35,
+    "streaming_ast_invariant": "Drop tree_sitter::Tree and file String buffer immediately after extracting ExtractedFile so peak AST heap is O(1 file)."
+  },
+  "language_breakdown_expected": {
+    "java": 3,
+    "typescript": 2,
+    "javascript": 2,
+    "python": 2,
+    "rust": 2,
+    "go": 2,
+    "c": 3,
+    "cpp": 2,
+    "csharp": 2,
+    "php": 2,
+    "ruby": 2,
+    "kotlin": 2,
+    "swift": 2
+  },
+  "languages": [
+    {
+      "language": "java",
+      "files": [
+        "java/PaymentGateway.java",
+        "java/StripeGateway.java",
+        "java/OrderController.java"
+      ],
+      "expected_symbols": [
+        { "name": "PaymentGateway", "kind": "interface", "file_path": "java/PaymentGateway.java", "start_line": 9 },
+        { "name": "charge", "kind": "method", "file_path": "java/PaymentGateway.java", "start_line": 10 },
+        { "name": "refund", "kind": "method", "file_path": "java/PaymentGateway.java", "start_line": 11 },
+        { "name": "StripeGateway", "kind": "class", "file_path": "java/StripeGateway.java", "start_line": 11 },
+        { "name": "charge", "kind": "method", "file_path": "java/StripeGateway.java", "start_line": 14 },
+        { "name": "computeFee", "kind": "method", "file_path": "java/StripeGateway.java", "start_line": 28 },
+        { "name": "OrderController", "kind": "class", "file_path": "java/OrderController.java", "start_line": 22 },
+        { "name": "processCheckout", "kind": "method", "file_path": "java/OrderController.java", "start_line": 31 },
+        { "name": "cancelOrder", "kind": "method", "file_path": "java/OrderController.java", "start_line": 39 },
+        { "name": "validateBatch", "kind": "method", "file_path": "java/OrderController.java", "start_line": 43 }
+      ],
+      "expected_routes": [
+        { "http_method": "POST", "path": "/api/java/orders/checkout", "handler": "processCheckout", "file_path": "java/OrderController.java", "line": 30 },
+        { "http_method": "GET", "path": "/api/java/orders/refund/{txId}", "handler": "cancelOrder", "file_path": "java/OrderController.java", "line": 38 }
+      ],
+      "expected_edges": [
+        { "kind": "implements", "source": "StripeGateway", "target": "PaymentGateway", "file_path": "java/StripeGateway.java" },
+        { "kind": "imports", "source_file": "java/OrderController.java", "target_symbol": "PaymentGateway" },
+        { "kind": "calls", "caller": "processCheckout", "callee": "validateBatch", "file_path": "java/OrderController.java", "line": 32, "inside_closure": false },
+        { "kind": "calls", "caller": "processCheckout", "callee": "charge", "file_path": "java/OrderController.java", "line": 34, "inside_closure": true, "regression_note": "Legacy VibeGraph MethodVisitor.isNestedExecutableBody dropped all calls inside Java LambdaExpr!" },
+        { "kind": "calls", "caller": "charge", "callee": "computeFee", "file_path": "java/StripeGateway.java", "line": 19, "inside_closure": false },
+        { "kind": "calls", "caller": "cancelOrder", "callee": "refund", "file_path": "java/OrderController.java", "line": 40, "inside_closure": false }
+      ]
+    },
+    {
+      "language": "typescript",
+      "files": [
+        "ts/gateway.ts",
+        "ts/order_controller.ts"
+      ],
+      "expected_symbols": [
+        { "name": "BillingClient", "kind": "interface", "file_path": "ts/gateway.ts", "start_line": 12 },
+        { "name": "StripeBillingClient", "kind": "class", "file_path": "ts/gateway.ts", "start_line": 17 },
+        { "name": "authorize", "kind": "method", "file_path": "ts/gateway.ts", "start_line": 18 },
+        { "name": "calculatePlatformFee", "kind": "method", "file_path": "ts/gateway.ts", "start_line": 34 },
+        { "name": "OrderBillingController", "kind": "class", "file_path": "ts/order_controller.ts", "start_line": 13 },
+        { "name": "checkoutBatch", "kind": "method", "file_path": "ts/order_controller.ts", "start_line": 16 },
+        { "name": "revokeOrder", "kind": "method", "file_path": "ts/order_controller.ts", "start_line": 21 },
+        { "name": "registerBillingRoutes", "kind": "function", "file_path": "ts/order_controller.ts", "start_line": 32 }
+      ],
+      "expected_routes": [
+        { "http_method": "POST", "path": "/api/ts/checkout", "handler": "registerBillingRoutes", "file_path": "ts/order_controller.ts", "line": 33 },
+        { "http_method": "DELETE", "path": "/api/ts/checkout/:id", "handler": "registerBillingRoutes", "file_path": "ts/order_controller.ts", "line": 34 }
+      ],
+      "expected_edges": [
+        { "kind": "implements", "source": "StripeBillingClient", "target": "BillingClient", "file_path": "ts/gateway.ts" },
+        { "kind": "imports", "source_file": "ts/order_controller.ts", "target_file": "ts/gateway.ts" },
+        { "kind": "calls", "caller": "checkoutBatch", "callee": "ensureNonEmpty", "line": 17, "inside_closure": false },
+        { "kind": "calls", "caller": "checkoutBatch", "callee": "authorize", "line": 18, "inside_closure": true },
+        { "kind": "calls", "caller": "authorize", "callee": "calculatePlatformFee", "line": 22, "inside_closure": false }
+      ]
+    },
+    {
+      "language": "javascript",
+      "files": [
+        "js/inventory.js",
+        "js/cart_routes.js"
+      ],
+      "expected_symbols": [
+        { "name": "InventoryStore", "kind": "class", "file_path": "js/inventory.js", "start_line": 1 },
+        { "name": "MemoryInventoryStore", "kind": "class", "file_path": "js/inventory.js", "start_line": 11 },
+        { "name": "reserveSku", "kind": "method", "file_path": "js/inventory.js", "start_line": 17 },
+        { "name": "checkStock", "kind": "method", "file_path": "js/inventory.js", "start_line": 30 },
+        { "name": "createCartHandler", "kind": "function", "file_path": "js/cart_routes.js", "start_line": 3 },
+        { "name": "normalizeLines", "kind": "function", "file_path": "js/cart_routes.js", "start_line": 16 },
+        { "name": "mountCartRoutes", "kind": "function", "file_path": "js/cart_routes.js", "start_line": 22 }
+      ],
+      "expected_routes": [
+        { "http_method": "POST", "path": "/api/js/cart/reserve", "handler": "mountCartRoutes", "file_path": "js/cart_routes.js", "line": 24 },
+        { "http_method": "POST", "path": "/api/js/cart/release", "handler": "mountCartRoutes", "file_path": "js/cart_routes.js", "line": 28 }
+      ],
+      "expected_edges": [
+        { "kind": "extends", "source": "MemoryInventoryStore", "target": "InventoryStore", "file_path": "js/inventory.js" },
+        { "kind": "imports", "source_file": "js/cart_routes.js", "target_file": "js/inventory.js" },
+        { "kind": "calls", "caller": "reserveCartLines", "callee": "normalizeLines", "line": 5, "inside_closure": false },
+        { "kind": "calls", "caller": "reserveCartLines", "callee": "reserveSku", "line": 6, "inside_closure": true },
+        { "kind": "calls", "caller": "reserveSku", "callee": "checkStock", "line": 18, "inside_closure": false }
+      ]
+    },
+    {
+      "language": "python",
+      "files": [
+        "py/ledger.py",
+        "py/order_service.py"
+      ],
+      "expected_symbols": [
+        { "name": "LedgerEntry", "kind": "class", "file_path": "py/ledger.py", "start_line": 6 },
+        { "name": "LedgerPort", "kind": "class", "file_path": "py/ledger.py", "start_line": 12 },
+        { "name": "SqliteLedger", "kind": "class", "file_path": "py/ledger.py", "start_line": 22 },
+        { "name": "record_entry", "kind": "method", "file_path": "py/ledger.py", "start_line": 26 },
+        { "name": "OrderSettlementService", "kind": "class", "file_path": "py/order_service.py", "start_line": 20 },
+        { "name": "settle_entries", "kind": "method", "file_path": "py/order_service.py", "start_line": 24 },
+        { "name": "post_settlement", "kind": "function", "file_path": "py/order_service.py", "start_line": 41 },
+        { "name": "get_account_balance", "kind": "function", "file_path": "py/order_service.py", "start_line": 46 }
+      ],
+      "expected_routes": [
+        { "http_method": "POST", "path": "/api/py/orders/settle", "handler": "post_settlement", "file_path": "py/order_service.py", "line": 40 },
+        { "http_method": "GET", "path": "/api/py/orders/balance", "handler": "get_account_balance", "file_path": "py/order_service.py", "line": 45 }
+      ],
+      "expected_edges": [
+        { "kind": "extends", "source": "SqliteLedger", "target": "LedgerPort", "file_path": "py/ledger.py" },
+        { "kind": "imports", "source_file": "py/order_service.py", "target_file": "py/ledger.py" },
+        { "kind": "calls", "caller": "post_settlement", "callee": "settle_entries", "line": 42, "inside_closure": false },
+        { "kind": "calls", "caller": "settle_entries", "callee": "record_entry", "line": 27, "inside_closure": true },
+        { "kind": "calls", "caller": "record_entry", "callee": "_validate_currency", "line": 27, "inside_closure": false }
+      ]
+    },
+    {
+      "language": "rust",
+      "files": [
+        "rs/storage.rs",
+        "rs/checkout.rs"
+      ],
+      "expected_symbols": [
+        { "name": "TokenItem", "kind": "struct", "file_path": "rs/storage.rs", "start_line": 2 },
+        { "name": "VaultStore", "kind": "trait", "file_path": "rs/storage.rs", "start_line": 13 },
+        { "name": "LocalVaultStore", "kind": "struct", "file_path": "rs/storage.rs", "start_line": 18 },
+        { "name": "compute_digest", "kind": "method", "file_path": "rs/storage.rs", "start_line": 27 },
+        { "name": "seal_token", "kind": "method", "file_path": "rs/storage.rs", "start_line": 36 },
+        { "name": "CheckoutEngine", "kind": "struct", "file_path": "rs/checkout.rs", "start_line": 3 },
+        { "name": "execute_batch", "kind": "method", "file_path": "rs/checkout.rs", "start_line": 12 },
+        { "name": "handle_checkout", "kind": "function", "file_path": "rs/checkout.rs", "start_line": 29 },
+        { "name": "register_axum_routes", "kind": "function", "file_path": "rs/checkout.rs", "start_line": 34 }
+      ],
+      "expected_routes": [
+        { "http_method": "POST", "path": "/api/rs/checkout", "handler": "handle_checkout", "file_path": "rs/checkout.rs", "line": 39 },
+        { "http_method": "GET", "path": "/api/rs/verify", "handler": "check_receipt", "file_path": "rs/checkout.rs", "line": 40 }
+      ],
+      "expected_edges": [
+        { "kind": "implements", "source": "LocalVaultStore", "target": "VaultStore", "file_path": "rs/storage.rs" },
+        { "kind": "imports", "source_file": "rs/checkout.rs", "target_symbol": "VaultStore" },
+        { "kind": "calls", "caller": "handle_checkout", "callee": "execute_batch", "line": 31, "inside_closure": false },
+        { "kind": "calls", "caller": "execute_batch", "callee": "seal_token", "line": 16, "inside_closure": true },
+        { "kind": "calls", "caller": "seal_token", "callee": "compute_digest", "line": 37, "inside_closure": false }
+      ]
+    },
+    {
+      "language": "go",
+      "files": [
+        "go/notifier.go",
+        "go/checkout_handler.go"
+      ],
+      "expected_symbols": [
+        { "name": "EventSink", "kind": "interface", "file_path": "go/notifier.go", "start_line": 13 },
+        { "name": "WebhookSink", "kind": "struct", "file_path": "go/notifier.go", "start_line": 18 },
+        { "name": "Publish", "kind": "method", "file_path": "go/notifier.go", "start_line": 26 },
+        { "name": "signPayload", "kind": "method", "file_path": "go/notifier.go", "start_line": 38 },
+        { "name": "DispatchService", "kind": "struct", "file_path": "go/checkout_handler.go", "start_line": 5 },
+        { "name": "DispatchAll", "kind": "method", "file_path": "go/checkout_handler.go", "start_line": 13 },
+        { "name": "validateEvents", "kind": "function", "file_path": "go/checkout_handler.go", "start_line": 31 },
+        { "name": "RegisterGoRoutes", "kind": "function", "file_path": "go/checkout_handler.go", "start_line": 38 }
+      ],
+      "expected_routes": [
+        { "http_method": "ANY", "path": "/api/go/dispatch", "handler": "RegisterGoRoutes", "file_path": "go/checkout_handler.go", "line": 39 }
+      ],
+      "expected_edges": [
+        { "kind": "calls", "caller": "DispatchAll", "callee": "validateEvents", "line": 14, "inside_closure": false },
+        { "kind": "calls", "caller": "DispatchAll", "callee": "Publish", "line": 18, "inside_closure": true },
+        { "kind": "calls", "caller": "Publish", "callee": "signPayload", "line": 30, "inside_closure": false }
+      ]
+    },
+    {
+      "language": "c",
+      "files": [
+        "c/codec.h",
+        "c/codec.c",
+        "c/http_endpoint.c"
+      ],
+      "expected_symbols": [
+        { "name": "PaymentFrame", "kind": "struct", "file_path": "c/codec.h", "start_line": 7 },
+        { "name": "CodecOps", "kind": "struct", "file_path": "c/codec.h", "start_line": 12 },
+        { "name": "validate_payment_frame", "kind": "function", "file_path": "c/codec.c", "start_line": 7 },
+        { "name": "encode_tlv_frame", "kind": "function", "file_path": "c/codec.c", "start_line": 14 },
+        { "name": "default_tlv_codec", "kind": "function", "file_path": "c/codec.c", "start_line": 23 },
+        { "name": "handle_frame_post", "kind": "function", "file_path": "c/http_endpoint.c", "start_line": 18 },
+        { "name": "register_c_http_routes", "kind": "function", "file_path": "c/http_endpoint.c", "start_line": 26 }
+      ],
+      "expected_routes": [
+        { "http_method": "POST", "path": "/api/c/frames/encode", "handler": "handle_frame_post", "file_path": "c/http_endpoint.c", "line": 27 }
+      ],
+      "expected_edges": [
+        { "kind": "imports", "source_file": "c/http_endpoint.c", "target_file": "c/codec.h" },
+        { "kind": "calls", "caller": "handle_frame_post", "callee": "default_tlv_codec", "line": 19, "inside_closure": false },
+        { "kind": "calls", "caller": "handle_frame_post", "callee": "apply_batch", "line": 23, "inside_closure": false },
+        { "kind": "calls", "caller": "encode_tlv_frame", "callee": "validate_payment_frame", "line": 15, "inside_closure": false }
+      ]
+    },
+    {
+      "language": "cpp",
+      "files": [
+        "cpp/pricing_engine.hpp",
+        "cpp/pricing_handler.cpp"
+      ],
+      "expected_symbols": [
+        { "name": "PricingStrategy", "kind": "class", "file_path": "cpp/pricing_engine.hpp", "start_line": 13 },
+        { "name": "TieredPricing", "kind": "class", "file_path": "cpp/pricing_engine.hpp", "start_line": 19 },
+        { "name": "computeQuote", "kind": "method", "file_path": "cpp/pricing_engine.hpp", "start_line": 21 },
+        { "name": "QuoteController", "kind": "class", "file_path": "cpp/pricing_handler.cpp", "start_line": 7 },
+        { "name": "evaluateQuotes", "kind": "method", "file_path": "cpp/pricing_handler.cpp", "start_line": 11 },
+        { "name": "registerQuoteRoutes", "kind": "function", "file_path": "cpp/pricing_handler.cpp", "start_line": 32 }
+      ],
+      "expected_routes": [
+        { "http_method": "POST", "path": "/api/cpp/quotes", "handler": "registerQuoteRoutes", "file_path": "cpp/pricing_handler.cpp", "line": 33 }
+      ],
+      "expected_edges": [
+        { "kind": "extends", "source": "TieredPricing", "target": "PricingStrategy", "file_path": "cpp/pricing_engine.hpp" },
+        { "kind": "imports", "source_file": "cpp/pricing_handler.cpp", "target_file": "cpp/pricing_engine.hpp" },
+        { "kind": "calls", "caller": "evaluateQuotes", "callee": "ensureValidBatch", "line": 12, "inside_closure": false },
+        { "kind": "calls", "caller": "evaluateQuotes", "callee": "computeQuote", "line": 17, "inside_closure": true }
+      ]
+    },
+    {
+      "language": "csharp",
+      "files": [
+        "cs/ITaxCalculator.cs",
+        "cs/CheckoutController.cs"
+      ],
+      "expected_symbols": [
+        { "name": "ITaxCalculator", "kind": "interface", "file_path": "cs/ITaxCalculator.cs", "start_line": 7 },
+        { "name": "VatTaxCalculator", "kind": "class", "file_path": "cs/ITaxCalculator.cs", "start_line": 13 },
+        { "name": "ComputeTax", "kind": "method", "file_path": "cs/ITaxCalculator.cs", "start_line": 15 },
+        { "name": "TaxCheckoutController", "kind": "class", "file_path": "cs/CheckoutController.cs", "start_line": 26 },
+        { "name": "CalculateBatch", "kind": "method", "file_path": "cs/CheckoutController.cs", "start_line": 36 }
+      ],
+      "expected_routes": [
+        { "http_method": "POST", "path": "/api/cs/tax/calculate", "handler": "CalculateBatch", "file_path": "cs/CheckoutController.cs", "line": 35 }
+      ],
+      "expected_edges": [
+        { "kind": "implements", "source": "VatTaxCalculator", "target": "ITaxCalculator", "file_path": "cs/ITaxCalculator.cs" },
+        { "kind": "calls", "caller": "CalculateBatch", "callee": "EnsureLinesPresent", "line": 38, "inside_closure": false },
+        { "kind": "calls", "caller": "CalculateBatch", "callee": "ComputeTax", "line": 41, "inside_closure": true },
+        { "kind": "calls", "caller": "ComputeTax", "callee": "ResolveVatRate", "line": 21, "inside_closure": false }
+      ]
+    },
+    {
+      "language": "php",
+      "files": [
+        "php/FraudScanner.php",
+        "php/CheckoutController.php"
+      ],
+      "expected_symbols": [
+        { "name": "FraudScannerInterface", "kind": "interface", "file_path": "php/FraudScanner.php", "start_line": 8 },
+        { "name": "RuleFraudScanner", "kind": "class", "file_path": "php/FraudScanner.php", "start_line": 14 },
+        { "name": "inspectPayload", "kind": "method", "file_path": "php/FraudScanner.php", "start_line": 16 },
+        { "name": "FraudCheckoutController", "kind": "class", "file_path": "php/CheckoutController.php", "start_line": 19 },
+        { "name": "verifyBatch", "kind": "method", "file_path": "php/CheckoutController.php", "start_line": 26 }
+      ],
+      "expected_routes": [
+        { "http_method": "POST", "path": "/api/php/fraud/verify", "handler": "verifyBatch", "file_path": "php/CheckoutController.php", "line": 25 }
+      ],
+      "expected_edges": [
+        { "kind": "implements", "source": "RuleFraudScanner", "target": "FraudScannerInterface", "file_path": "php/FraudScanner.php" },
+        { "kind": "imports", "source_file": "php/CheckoutController.php", "target_file": "php/FraudScanner.php" },
+        { "kind": "calls", "caller": "verifyBatch", "callee": "assertBatchPresent", "line": 28, "inside_closure": false },
+        { "kind": "calls", "caller": "verifyBatch", "callee": "inspectPayload", "line": 30, "inside_closure": true }
+      ]
+    },
+    {
+      "language": "ruby",
+      "files": [
+        "rb/shipping_adapter.rb",
+        "rb/orders_app.rb"
+      ],
+      "expected_symbols": [
+        { "name": "ShippingAdapter", "kind": "class", "file_path": "rb/shipping_adapter.rb", "start_line": 4 },
+        { "name": "ExpressShippingAdapter", "kind": "class", "file_path": "rb/shipping_adapter.rb", "start_line": 14 },
+        { "name": "book_shipment", "kind": "method", "file_path": "rb/shipping_adapter.rb", "start_line": 15 },
+        { "name": "OrdersApp", "kind": "class", "file_path": "rb/orders_app.rb", "start_line": 6 },
+        { "name": "ship_batch", "kind": "method", "file_path": "rb/orders_app.rb", "start_line": 11 }
+      ],
+      "expected_routes": [
+        { "http_method": "POST", "path": "/api/rb/shipments", "handler": "register_routes", "file_path": "rb/orders_app.rb", "line": 21 },
+        { "http_method": "DELETE", "path": "/api/rb/shipments/:id", "handler": "register_routes", "file_path": "rb/orders_app.rb", "line": 22 }
+      ],
+      "expected_edges": [
+        { "kind": "extends", "source": "ExpressShippingAdapter", "target": "ShippingAdapter", "file_path": "rb/shipping_adapter.rb" },
+        { "kind": "imports", "source_file": "rb/orders_app.rb", "target_file": "rb/shipping_adapter.rb" },
+        { "kind": "calls", "caller": "ship_batch", "callee": "ensure_packages!", "line": 12, "inside_closure": false },
+        { "kind": "calls", "caller": "ship_batch", "callee": "book_shipment", "line": 13, "inside_closure": true }
+      ]
+    },
+    {
+      "language": "kotlin",
+      "files": [
+        "kt/RiskEvaluator.kt",
+        "kt/PaymentRoutes.kt"
+      ],
+      "expected_symbols": [
+        { "name": "RiskEvaluator", "kind": "interface", "file_path": "kt/RiskEvaluator.kt", "start_line": 5 },
+        { "name": "DefaultRiskEvaluator", "kind": "class", "file_path": "kt/RiskEvaluator.kt", "start_line": 10 },
+        { "name": "scoreTransaction", "kind": "method", "file_path": "kt/RiskEvaluator.kt", "start_line": 11 },
+        { "name": "PaymentRiskController", "kind": "class", "file_path": "kt/PaymentRoutes.kt", "start_line": 9 },
+        { "name": "assessBatch", "kind": "method", "file_path": "kt/PaymentRoutes.kt", "start_line": 13 }
+      ],
+      "expected_routes": [
+        { "http_method": "POST", "path": "/api/kt/risk/assess", "handler": "assessBatch", "file_path": "kt/PaymentRoutes.kt", "line": 12 }
+      ],
+      "expected_edges": [
+        { "kind": "implements", "source": "DefaultRiskEvaluator", "target": "RiskEvaluator", "file_path": "kt/RiskEvaluator.kt" },
+        { "kind": "calls", "caller": "assessBatch", "callee": "ensureNonEmpty", "line": 14, "inside_closure": false },
+        { "kind": "calls", "caller": "assessBatch", "callee": "scoreTransaction", "line": 15, "inside_closure": true }
+      ]
+    },
+    {
+      "language": "swift",
+      "files": [
+        "swift/ReceiptSigner.swift",
+        "swift/CheckoutRoutes.swift"
+      ],
+      "expected_symbols": [
+        { "name": "ReceiptSigner", "kind": "interface", "file_path": "swift/ReceiptSigner.swift", "start_line": 13 },
+        { "name": "Ed25519ReceiptSigner", "kind": "struct", "file_path": "swift/ReceiptSigner.swift", "start_line": 23 },
+        { "name": "signDigest", "kind": "method", "file_path": "swift/ReceiptSigner.swift", "start_line": 26 },
+        { "name": "CheckoutReceiptService", "kind": "class", "file_path": "swift/CheckoutRoutes.swift", "start_line": 7 },
+        { "name": "signBatch", "kind": "method", "file_path": "swift/CheckoutRoutes.swift", "start_line": 14 },
+        { "name": "registerSwiftCheckoutRoutes", "kind": "function", "file_path": "swift/CheckoutRoutes.swift", "start_line": 28 }
+      ],
+      "expected_routes": [
+        { "http_method": "POST", "path": "/api/swift/receipts", "handler": "registerSwiftCheckoutRoutes", "file_path": "swift/CheckoutRoutes.swift", "line": 29 }
+      ],
+      "expected_edges": [
+        { "kind": "implements", "source": "Ed25519ReceiptSigner", "target": "ReceiptSigner", "file_path": "swift/ReceiptSigner.swift" },
+        { "kind": "calls", "caller": "signBatch", "callee": "validateNonEmpty", "line": 15, "inside_closure": false },
+        { "kind": "calls", "caller": "signBatch", "callee": "signDigest", "line": 17, "inside_closure": true }
+      ]
+    }
+  ],
+  "stacktrace_cases": [
+    {
+      "id": "java_lambda_exception",
+      "language": "java",
+      "trace_file": "stacktraces/java_lambda_exception.txt",
+      "error_message": "java.lang.IllegalArgumentException: LineItem quantity must be positive",
+      "expected_in_project_frames": [
+        { "file_path": "java/StripeGateway.java", "line": 16, "symbol": "charge" },
+        { "file_path": "java/OrderController.java", "line": 34, "symbol": "processCheckout" }
+      ],
+      "expected_root_cause_symbol": "charge"
+    },
+    {
+      "id": "typescript_checkout_error",
+      "language": "typescript",
+      "trace_file": "stacktraces/typescript_checkout_error.txt",
+      "error_message": "Error: Invalid charge amount for SKU-ZERO: 0",
+      "expected_in_project_frames": [
+        { "file_path": "ts/gateway.ts", "line": 19, "symbol": "authorize" },
+        { "file_path": "ts/order_controller.ts", "line": 18, "symbol": "checkoutBatch" },
+        { "file_path": "ts/order_controller.ts", "line": 34, "symbol": "registerBillingRoutes" }
+      ],
+      "expected_root_cause_symbol": "authorize"
+    },
+    {
+      "id": "python_ledger_traceback",
+      "language": "python",
+      "trace_file": "stacktraces/python_ledger_traceback.txt",
+      "error_message": "ValueError: Zero-amount ledger entry is prohibited",
+      "expected_in_project_frames": [
+        { "file_path": "py/order_service.py", "line": 42, "symbol": "post_settlement" },
+        { "file_path": "py/order_service.py", "line": 27, "symbol": "settle_entries" },
+        { "file_path": "py/ledger.py", "line": 29, "symbol": "record_entry" }
+      ],
+      "expected_root_cause_symbol": "record_entry"
+    },
+    {
+      "id": "rust_vault_panic",
+      "language": "rust",
+      "trace_file": "stacktraces/rust_vault_panic.txt",
+      "error_message": "zero amount token cannot be sealed for ord_zero",
+      "expected_in_project_frames": [
+        { "file_path": "rs/storage.rs", "line": 29, "symbol": "compute_digest" },
+        { "file_path": "rs/storage.rs", "line": 36, "symbol": "seal_token" },
+        { "file_path": "rs/checkout.rs", "line": 16, "symbol": "execute_batch" },
+        { "file_path": "rs/checkout.rs", "line": 31, "symbol": "handle_checkout" }
+      ],
+      "expected_root_cause_symbol": "compute_digest"
+    },
+    {
+      "id": "go_dispatch_panic",
+      "language": "go",
+      "trace_file": "stacktraces/go_dispatch_panic.txt",
+      "error_message": "panic: cannot dispatch empty OrderEvent slice",
+      "expected_in_project_frames": [
+        { "file_path": "go/checkout_handler.go", "line": 33, "symbol": "validateEvents" },
+        { "file_path": "go/checkout_handler.go", "line": 14, "symbol": "DispatchAll" },
+        { "file_path": "go/checkout_handler.go", "line": 40, "symbol": "RegisterGoRoutes" }
+      ],
+      "expected_root_cause_symbol": "validateEvents"
+    }
+  ]
+}

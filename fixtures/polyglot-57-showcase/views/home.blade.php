@@ -1,0 +1,2 @@
+@section("content")
+<x-alert />

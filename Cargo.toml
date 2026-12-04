@@ -1,0 +1,128 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/vg-core",
+    "crates/vg-lang",
+    "crates/vg-graph",
+    "crates/vg-snap",
+    "crates/vg-index",
+    "crates/vg-mcp",
+    "crates/vg-server",
+    "crates/vg-cli",
+]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2021"
+license = "Apache-2.0"
+authors = ["VibeGraph Next-Gen Team"]
+
+[workspace.dependencies]
+# -- Internal crates --
+vg-core   = { path = "crates/vg-core" }
+vg-lang   = { path = "crates/vg-lang" }
+vg-graph  = { path = "crates/vg-graph" }
+vg-snap   = { path = "crates/vg-snap" }
+vg-index  = { path = "crates/vg-index" }
+vg-mcp    = { path = "crates/vg-mcp" }
+vg-server = { path = "crates/vg-server" }
+
+# -- Serialization & errors --
+serde      = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror  = "2.0"
+anyhow     = "1.0"
+
+# -- Async runtime --
+tokio        = { version = "1.40", features = ["full"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+futures      = "0.3"
+async-stream = "0.3"
+
+# -- Web framework --
+axum       = { version = "0.8", features = ["macros", "json"] }
+tower      = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["cors", "trace", "fs", "compression-gzip", "compression-br"] }
+reqwest    = { version = "0.12", default-features = false, features = ["json", "native-tls", "blocking"] }
+
+# -- CLI --
+clap   = { version = "4.5", features = ["derive", "env"] }
+notify = "6.1"
+
+# -- Graph --
+petgraph   = "0.8"
+rustc-hash = "2.0"
+
+# -- Crypto & compression --
+sha2  = "0.10"
+hmac  = "0.12"
+hex   = "0.4"
+flate2 = { version = "1.0", default-features = false, features = ["rust_backend"] }
+
+# -- Identifiers & time --
+uuid   = { version = "1.10", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+
+# -- Observability --
+tracing            = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+# -- Indexing & concurrency --
+rayon  = "1.10"
+ignore = "0.4"
+regex  = "1.10"
+
+# -- Snapshot (vg-snap) --
+memmap2 = "0.9"
+memchr  = "2.7"
+
+# -- Tree-sitter --
+tree-sitter            = "0.25"
+streaming-iterator     = "0.1"
+tree-sitter-java       = "0.23"
+tree-sitter-typescript = "0.23"
+tree-sitter-javascript = "0.23"
+tree-sitter-python     = "0.23"
+tree-sitter-rust       = "0.23"
+tree-sitter-go         = "0.23"
+tree-sitter-c          = "0.23"
+tree-sitter-cpp        = "0.23"
+tree-sitter-c-sharp    = "0.23"
+tree-sitter-php        = "0.23"
+tree-sitter-ruby       = "0.23"
+tree-sitter-kotlin-ng  = "1.1"
+tree-sitter-swift      = "0.7"
+tree-sitter-dart       = "0.3"
+tree-sitter-zig        = "1.1"
+tree-sitter-objc       = "3.0"
+tree-sitter-scala      = "0.26"
+tree-sitter-elixir     = "0.3"
+tree-sitter-lua        = "0.5"
+tree-sitter-sequel     = "0.3"
+tree-sitter-bash       = "0.25"
+tree-sitter-hcl        = "1.1"
+tree-sitter-solidity   = "1.2"
+tree-sitter-haskell    = "0.24"
+tree-sitter-ocaml      = "0.26"
+tree-sitter-r          = "1.3"
+tree-sitter-julia      = "0.23"
+tree-sitter-groovy     = "0.1"
+tree-sitter-yaml       = "0.7"
+tree-sitter-toml-ng    = "0.7"
+tree-sitter-json       = "0.24"
+tree-sitter-html       = "0.23"
+tree-sitter-css        = "0.25"
+tree-sitter-fortran    = "0.6"
+tree-sitter-erlang     = "0.21"
+tree-sitter-pascal     = "0.10"
+tree-sitter-powershell = "0.26"
+tree-sitter-verilog    = "1.0"
+tree-sitter-bsl        = "0.1"
+tree-sitter-commonlisp = "0.4"
+tree-sitter-svelte-ng  = "1.0"
+tree-sitter-nix        = "0.3"
+tree-sitter-make       = "1.1"
+tree-sitter-cmake      = "0.7"
+
+# -- Dev --
+tempfile = "3.12"

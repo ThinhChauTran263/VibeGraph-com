@@ -1,0 +1,11 @@
+panic: cannot dispatch empty OrderEvent slice
+
+goroutine 18 [running]:
+showcase/checkout.validateEvents(...)
+	go/checkout_handler.go:33
+showcase/checkout.(*DispatchService).DispatchAll(0xc00010a040, {0x0, 0x0, 0x0})
+	go/checkout_handler.go:14 +0x45
+showcase/checkout.RegisterGoRoutes.func1({0x7f8b10, 0xc000134000}, 0xc000148000)
+	go/checkout_handler.go:40 +0x68
+net/http.HandlerFunc.ServeHTTP(0xc000112020, {0x7f8b10, 0xc000134000}, 0xc000148000)
+	/usr/local/go/src/net/http/server.go:2166 +0x29

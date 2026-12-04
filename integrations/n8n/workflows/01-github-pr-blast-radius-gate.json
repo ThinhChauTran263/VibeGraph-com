@@ -1,0 +1,520 @@
+{
+  "name": "01 - GitHub/GitLab PR Blast-Radius Gate (VibeGraph + AI Reviewer)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## VibeGraph Workflow 01: PR Blast-Radius Gate\n**Flow:** GitHub/GitLab PR Webhook -> Normalize PR Metadata -> `VibeGraph: Detect Git Changes` -> Hotspot Extractor -> `VibeGraph: Impact Analysis (Blast Radius)` -> `AI Reviewer Agent` (+ `vg-mcp` Streamable HTTP Tool) -> PR Review Comment + **CRITICAL** Risk Slack Block / HTTP 422 Gate.\n\n- **Local Zero-Docker Default:** Connects to `http://127.0.0.1:8585` (`VIBEGRAPH_URL` / `VIBEGRAPH_MCP_URL`).\n- **Docker Stack:** Automatically uses `http://vibegraph-server:8585` via env vars.",
+        "height": 230,
+        "width": 660,
+        "color": 4
+      },
+      "id": "a1000001-0001-4000-8000-000000000001",
+      "name": "Sticky Note - PR Gate Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vibegraph-pr-gate",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a1000001-0001-4000-8000-000000000002",
+      "name": "GitHub / GitLab PR Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        200,
+        360
+      ],
+      "webhookId": "vg-pr-blast-radius-gate"
+    },
+    {
+      "parameters": {
+        "jsCode": "const payload = $input.first().json.body ?? $input.first().json;\nconst headers = $input.first().json.headers ?? {};\n\n// Support both GitHub pull_request and GitLab Merge Request Hook\nconst isGitLab = Boolean(payload.object_kind === 'merge_request' || headers['x-gitlab-event']);\nconst isGitHub = Boolean(payload.pull_request || headers['x-github-event'] === 'pull_request');\n\nif (isGitLab) {\n  const mr = payload.object_attributes ?? {};\n  const project = payload.project ?? {};\n  const action = String(mr.action ?? 'open');\n  const actionable = ['open', 'reopen', 'update'].includes(action);\n  return [{\n    json: {\n      provider: 'gitlab',\n      is_actionable: actionable,\n      action,\n      repo_id: String(project.name ?? 'default').toLowerCase(),\n      repo_full_name: String(project.path_with_namespace ?? 'org/repo'),\n      pr_number: Number(mr.iid ?? 0),\n      pr_title: String(mr.title ?? 'Untitled MR'),\n      pr_url: String(mr.url ?? ''),\n      author: String(payload.user?.username ?? 'unknown'),\n      base_ref: String(mr.target_branch ? `origin/${mr.target_branch}` : 'origin/main'),\n      head_ref: String(mr.last_commit?.id ?? mr.source_branch ?? 'HEAD'),\n      comments_api_url: ''\n    }\n  }];\n}\n\nconst pr = payload.pull_request ?? payload;\nconst repo = payload.repository ?? {};\nconst action = String(payload.action ?? 'opened');\nconst actionable = !isGitHub || ['opened', 'synchronize', 'reopened'].includes(action);\nconst fullName = String(repo.full_name ?? payload.repo_full_name ?? 'local/vibegraph');\nconst prNumber = Number(pr.number ?? payload.pr_number ?? 1);\n\nreturn [{\n  json: {\n    provider: isGitHub ? 'github' : 'generic',\n    is_actionable: actionable,\n    action,\n    repo_id: String(payload.repo_id ?? repo.name ?? 'vibegraph'),\n    repo_full_name: fullName,\n    pr_number: prNumber,\n    pr_title: String(pr.title ?? payload.title ?? 'Local PR Blast-Radius Check'),\n    pr_url: String(pr.html_url ?? payload.pr_url ?? ''),\n    author: String(pr.user?.login ?? payload.author ?? 'developer'),\n    base_ref: String(pr.base?.sha ?? payload.base_ref ?? 'origin/main'),\n    head_ref: String(pr.head?.sha ?? payload.head_ref ?? 'HEAD'),\n    comments_api_url: String(pr.comments_url ?? (isGitHub ? `https://api.github.com/repos/${fullName}/issues/${prNumber}/comments` : ''))\n  }\n}];"
+      },
+      "id": "a1000001-0001-4000-8000-000000000003",
+      "name": "Normalize PR Event & Refs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-pr-actionable",
+              "leftValue": "={{ $json.is_actionable }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1000001-0001-4000-8000-000000000004",
+      "name": "Is Actionable PR Update?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        680,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ skipped: true, reason: 'Non-actionable PR lifecycle event', action: $json.action }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "a1000001-0001-4000-8000-000000000005",
+      "name": "Respond Ignored PR Event",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        920,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "detectGitChanges",
+        "repoId": "={{ $json.repo_id }}",
+        "changeInputMode": "gitRefs",
+        "baseRef": "={{ $json.base_ref }}",
+        "headRef": "={{ $json.head_ref }}",
+        "changesMaxDepth": 3
+      },
+      "id": "a1000001-0001-4000-8000-000000000006",
+      "name": "VibeGraph: Detect Git Changes",
+      "type": "n8n-nodes-vibegraph.vibeGraph",
+      "typeVersion": 1,
+      "position": [
+        940,
+        280
+      ],
+      "credentials": {
+        "vibeGraphApi": {
+          "id": "vg-default-cred",
+          "name": "VibeGraph Local API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const changeReport = $input.first().json;\nconst prMeta = $('Normalize PR Event & Refs').first().json;\nconst changedSymbols = Array.isArray(changeReport.changed_symbols) ? changeReport.changed_symbols : [];\nconst changedFiles = Array.isArray(changeReport.changed_files) ? changeReport.changed_files : [];\n\n// Prioritize exported methods/functions/routes/classes for deep upstream blast-radius verification\nconst ranked = [...changedSymbols].sort((a, b) => {\n  const score = (sym) => {\n    let s = sym.is_exported ? 10 : 0;\n    if (['route', 'method', 'function', 'interface', 'trait', 'class', 'struct'].includes(String(sym.kind))) s += 5;\n    return s;\n  };\n  return score(b) - score(a);\n});\n\nconst topSymbol = ranked[0]?.qualified_name || ranked[0]?.name || changedFiles[0] || 'main';\n\nreturn [{\n  json: {\n    ...prMeta,\n    hotspot_symbol: topSymbol,\n    changed_files_count: changedFiles.length,\n    changed_symbols_count: changedSymbols.length,\n    changed_files: changedFiles,\n    changed_symbols_preview: ranked.slice(0, 12).map((s) => ({\n      qualified_name: s.qualified_name,\n      kind: s.kind,\n      file_path: s.file_path,\n      lines: `${s.start_line}-${s.end_line}`\n    })),\n    affected_tests: Array.isArray(changeReport.affected_tests) ? changeReport.affected_tests : [],\n    changes_impact: changeReport.impact ?? {}\n  }\n}];"
+      },
+      "id": "a1000001-0001-4000-8000-000000000007",
+      "name": "Select Hotspot Changed Symbol",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1180,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "impactAnalysis",
+        "repoId": "={{ $json.repo_id }}",
+        "targetSymbol": "={{ $json.hotspot_symbol }}",
+        "direction": "upstream",
+        "maxDepth": 4,
+        "profile": "call_graph",
+        "minConfidence": 0.5,
+        "riskGateThreshold": "CRITICAL",
+        "failOnGateBlock": false
+      },
+      "id": "a1000001-0001-4000-8000-000000000008",
+      "name": "VibeGraph: Impact Analysis (Blast Radius)",
+      "type": "n8n-nodes-vibegraph.vibeGraph",
+      "typeVersion": 1,
+      "position": [
+        1420,
+        280
+      ],
+      "credentials": {
+        "vibeGraphApi": {
+          "id": "vg-default-cred",
+          "name": "VibeGraph Local API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Perform a VibeGraph Code Property Graph Blast-Radius & Architecture PR Review.\n\nPR Context:\n- Repository: {{ $('Select Hotspot Changed Symbol').item.json.repo_full_name }} (repo_id: {{ $('Select Hotspot Changed Symbol').item.json.repo_id }})\n- PR #{{ $('Select Hotspot Changed Symbol').item.json.pr_number }}: {{ $('Select Hotspot Changed Symbol').item.json.pr_title }} by @{{ $('Select Hotspot Changed Symbol').item.json.author }}\n- Refs: {{ $('Select Hotspot Changed Symbol').item.json.base_ref }} -> {{ $('Select Hotspot Changed Symbol').item.json.head_ref }}\n- Changed Files ({{ $('Select Hotspot Changed Symbol').item.json.changed_files_count }}): {{ JSON.stringify($('Select Hotspot Changed Symbol').item.json.changed_files) }}\n- Changed Symbols Preview: {{ JSON.stringify($('Select Hotspot Changed Symbol').item.json.changed_symbols_preview) }}\n- Hotspot Upstream Blast Radius Report: {{ JSON.stringify($json) }}\n- Affected Tests Identified: {{ JSON.stringify($('Select Hotspot Changed Symbol').item.json.affected_tests) }}\n\nIf you need source context or deeper caller chains on any symbol, call `vibegraph_context` or `vibegraph_impact` via the attached MCP tool.\n\nProduce a concise GitHub/GitLab Markdown review comment with:\n1. **Risk Badge & Gate Verdict** (`LOW` / `MEDIUM` / `HIGH` / `CRITICAL` — block merge if `CRITICAL`).\n2. **Blast-Radius Summary Table** (Direct callers `depth=1`, transitive callers, affected execution flows `affected_processes`, affected clusters).\n3. **Specific Breaking-Change Checks** citing exact `file_path:line` symbols.\n4. **Required Verification & Test Suite** listing the exact `affected_tests`.",
+        "options": {
+          "systemMessage": "You are VibeGraph PR Gatekeeper, a principal staff static-analysis and architecture reviewer. Ground every statement strictly in the Code Property Graph impact metrics, execution flows, and MCP symbol context. Never invent file paths or symbol names."
+        }
+      },
+      "id": "a1000001-0001-4000-8000-000000000009",
+      "name": "AI Blast-Radius PR Reviewer",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1680,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "={{ $env.OPENAI_MODEL || 'gpt-4o-mini' }}",
+          "mode": "id"
+        },
+        "options": {
+          "temperature": 0.1
+        }
+      },
+      "id": "a1000001-0001-4000-8000-000000000010",
+      "name": "Reviewer Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1620,
+        520
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "openai-default-cred",
+          "name": "OpenAI / Local Ollama Compatible"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "endpointUrl": "={{ $env.VIBEGRAPH_MCP_URL || 'http://127.0.0.1:8585/mcp' }}",
+        "serverTransport": "httpStreamable",
+        "include": "selected",
+        "includeTools": [
+          "vibegraph_context",
+          "vibegraph_impact",
+          "vibegraph_query"
+        ],
+        "options": {}
+      },
+      "id": "a1000001-0001-4000-8000-000000000011",
+      "name": "VibeGraph MCP Inspector Tool",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.4,
+      "position": [
+        1820,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Select Hotspot Changed Symbol').item.json.comments_api_url || 'http://127.0.0.1:8585/api/v1/health' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "Authorization",
+              "value": "={{ $env.GITHUB_TOKEN ? ('Bearer ' + $env.GITHUB_TOKEN) : '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: $json.output }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "a1000001-0001-4000-8000-000000000012",
+      "name": "Post GitHub / GitLab PR Comment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2000,
+        280
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-critical-gate",
+              "leftValue": "={{ $('VibeGraph: Impact Analysis (Blast Radius)').item.json.risk_level === 'CRITICAL' || $('VibeGraph: Impact Analysis (Blast Radius)').item.json.gate_blocked === true || $('VibeGraph: Detect Git Changes').item.json.risk_level === 'CRITICAL' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1000001-0001-4000-8000-000000000013",
+      "name": "Is CRITICAL Risk?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL || 'http://127.0.0.1:8585/api/v1/health' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: ':rotating_light: *VibeGraph CRITICAL Blast-Radius Gate Blocked PR #' + $('Select Hotspot Changed Symbol').item.json.pr_number + '* in `' + $('Select Hotspot Changed Symbol').item.json.repo_full_name + '`\\nHotspot: `' + $('Select Hotspot Changed Symbol').item.json.hotspot_symbol + '` | Affected Symbols: `' + $('VibeGraph: Impact Analysis (Blast Radius)').item.json.blast_radius_count + '`\\nPR: ' + $('Select Hotspot Changed Symbol').item.json.pr_url }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "a1000001-0001-4000-8000-000000000014",
+      "name": "Slack Alert: Block CRITICAL PR",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2480,
+        180
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ gate_status: 'BLOCKED', risk_level: 'CRITICAL', hotspot_symbol: $('Select Hotspot Changed Symbol').item.json.hotspot_symbol, blast_radius_count: $('VibeGraph: Impact Analysis (Blast Radius)').item.json.blast_radius_count, affected_processes: $('VibeGraph: Impact Analysis (Blast Radius)').item.json.affected_processes, review_markdown: $('AI Blast-Radius PR Reviewer').item.json.output }) }}",
+        "options": {
+          "responseCode": 422
+        }
+      },
+      "id": "a1000001-0001-4000-8000-000000000015",
+      "name": "Respond 422 Merge Gate Blocked",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2720,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ gate_status: 'PASSED', risk_level: $('VibeGraph: Impact Analysis (Blast Radius)').item.json.risk_level, hotspot_symbol: $('Select Hotspot Changed Symbol').item.json.hotspot_symbol, blast_radius_count: $('VibeGraph: Impact Analysis (Blast Radius)').item.json.blast_radius_count, affected_tests: $('Select Hotspot Changed Symbol').item.json.affected_tests, review_markdown: $('AI Blast-Radius PR Reviewer').item.json.output }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "a1000001-0001-4000-8000-000000000016",
+      "name": "Respond 200 Merge Gate Passed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2480,
+        400
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "GitHub / GitLab PR Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize PR Event & Refs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize PR Event & Refs": {
+      "main": [
+        [
+          {
+            "node": "Is Actionable PR Update?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Actionable PR Update?": {
+      "main": [
+        [
+          {
+            "node": "VibeGraph: Detect Git Changes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Ignored PR Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "VibeGraph: Detect Git Changes": {
+      "main": [
+        [
+          {
+            "node": "Select Hotspot Changed Symbol",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Hotspot Changed Symbol": {
+      "main": [
+        [
+          {
+            "node": "VibeGraph: Impact Analysis (Blast Radius)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "VibeGraph: Impact Analysis (Blast Radius)": {
+      "main": [
+        [
+          {
+            "node": "AI Blast-Radius PR Reviewer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reviewer Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Blast-Radius PR Reviewer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "VibeGraph MCP Inspector Tool": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Blast-Radius PR Reviewer",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Blast-Radius PR Reviewer": {
+      "main": [
+        [
+          {
+            "node": "Post GitHub / GitLab PR Comment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post GitHub / GitLab PR Comment": {
+      "main": [
+        [
+          {
+            "node": "Is CRITICAL Risk?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is CRITICAL Risk?": {
+      "main": [
+        [
+          {
+            "node": "Slack Alert: Block CRITICAL PR",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 200 Merge Gate Passed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Alert: Block CRITICAL PR": {
+      "main": [
+        [
+          {
+            "node": "Respond 422 Merge Gate Blocked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "11111111-1111-4111-8111-111111111101",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "vibegraph-next-n8n-suite"
+  },
+  "tags": [
+    {
+      "name": "vibegraph"
+    },
+    {
+      "name": "ci-cd-gate"
+    },
+    {
+      "name": "blast-radius"
+    }
+  ]
+}

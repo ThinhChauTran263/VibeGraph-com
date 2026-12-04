@@ -1,0 +1,15 @@
+thread 'tokio-runtime-worker' panicked at rs/storage.rs:29:13:
+zero amount token cannot be sealed for ord_zero
+stack backtrace:
+   0: std::panicking::begin_panic_handler
+   1: showcase_rs::storage::LocalVaultStore::compute_digest
+             at ./rs/storage.rs:29:13
+   2: <showcase_rs::storage::LocalVaultStore as showcase_rs::storage::VaultStore>::seal_token
+             at ./rs/storage.rs:36:24
+   3: showcase_rs::checkout::CheckoutEngine<S>::execute_batch::{{closure}}
+             at ./rs/checkout.rs:16:25
+   4: core::iter::adapters::map::map_fold::{{closure}}
+   5: showcase_rs::checkout::CheckoutEngine<S>::execute_batch
+             at ./rs/checkout.rs:14:9
+   6: showcase_rs::checkout::handle_checkout
+             at ./rs/checkout.rs:31:5

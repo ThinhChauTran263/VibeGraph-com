@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "vibegraph": {
+      "url": "http://127.0.0.1:8585/mcp"
+    },
+    "vibegraph-stdio": {
+      "command": "vibegraph",
+      "args": ["mcp"],
+      "env": {
+        "VIBEGRAPH_LOW_MEMORY": "1"
+      }
+    }
+  }
+}

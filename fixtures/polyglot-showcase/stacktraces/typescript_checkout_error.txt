@@ -1,0 +1,7 @@
+Error: Invalid charge amount for SKU-ZERO: 0
+    at StripeBillingClient.authorize (ts/gateway.ts:19:13)
+    at ts/order_controller.ts:18:38
+    at Array.map (<anonymous>)
+    at OrderBillingController.checkoutBatch (ts/order_controller.ts:18:18)
+    at ts/order_controller.ts:34:47
+    at Layer.handle [as handle_request] (node_modules/express/lib/router/layer.js:95:5)

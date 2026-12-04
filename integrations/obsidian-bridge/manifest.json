@@ -1,0 +1,10 @@
+{
+  "id": "vibegraph-obsidian-bridge",
+  "name": "VibeGraph Code Intelligence Bridge",
+  "version": "2.0.0",
+  "minAppVersion": "1.5.0",
+  "description": "Sync multi-language Code Property Graphs, Functional Clusters, Execution Flows, and Blast-Radius Impact alerts from your local VibeGraph Rust server into interconnected Obsidian [[Symbol]] notes.",
+  "author": "VibeGraph",
+  "authorUrl": "https://vibegraph.tech",
+  "isDesktopOnly": false
+}

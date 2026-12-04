@@ -1,0 +1,19 @@
+[package]
+name = "vg-snap"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zero-copy memmap2 CSR binary snapshot & SIMD string-pool store (graph.vgsnap) for VibeGraph Next-Gen"
+
+[dependencies]
+vg-core = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+memmap2 = { workspace = true }
+memchr = { workspace = true }
+rustc-hash = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

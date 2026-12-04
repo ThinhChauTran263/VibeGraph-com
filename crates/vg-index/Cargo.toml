@@ -1,0 +1,22 @@
+[package]
+name = "vg-index"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+vg-core.workspace = true
+vg-graph.workspace = true
+vg-snap.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+flate2.workspace = true
+sha2.workspace = true
+hex.workspace = true
+reqwest.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,153 @@
+# ==============================================================================
+# OPTIONAL Team / CI Server Stack: VibeGraph + n8n + PostgreSQL + Qdrant
+# ==============================================================================
+# NOTE (Local-First Laptop Users):
+# Docker is 100% OPTIONAL! For ultra-low-RAM (<220 MB total) local usage on any
+# laptop/PC without containers, run `vibegraph serve --port 8585 --low-memory`
+# and `./start-local-n8n.ps1` (SQLite mode) instead of Docker Compose.
+#
+# Use this Compose stack when deploying a shared multi-user team automation hub:
+#   cp .env.n8n.example .env.n8n
+#   docker compose --env-file .env.n8n -f docker-compose.n8n-stack.yml up -d --build
+# ==============================================================================
+
+services:
+  vibegraph-server:
+    build:
+      context: ../..
+      dockerfile: integrations/n8n/Dockerfile.vibegraph-server
+    image: vibegraph/vg-server:2.0.0
+    container_name: vibegraph-server
+    restart: unless-stopped
+    ports:
+      - "${VIBEGRAPH_BIND_ADDR:-127.0.0.1}:${VIBEGRAPH_PORT:-8585}:8585"
+    environment:
+      VIBEGRAPH_HOST: 0.0.0.0
+      VIBEGRAPH_PORT: 8585
+      VIBEGRAPH_DATA_DIR: /var/lib/vibegraph
+      VIBEGRAPH_API_KEY: ${VIBEGRAPH_API_KEY:-}
+      VIBEGRAPH_QDRANT_URL: http://qdrant:6333
+      RUST_LOG: ${VIBEGRAPH_LOG_LEVEL:-info}
+    volumes:
+      - ${VIBEGRAPH_REPOS_HOST_DIR:-../../..}:/workspace/repos:ro
+      - vibegraph-index-data:/var/lib/vibegraph
+    mem_limit: ${VIBEGRAPH_MEM_LIMIT:-512m}
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8585/api/v1/health || curl -fsS http://127.0.0.1:8585/api/v1/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    networks:
+      - vibegraph-automation-net
+
+  postgres:
+    image: postgres:16.11-alpine
+    container_name: vibegraph-n8n-postgres
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${N8N_POSTGRES_HOST_PORT:-5434}:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-n8n_vibegraph}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_n8n_postgres_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-n8n_vibegraph}
+    volumes:
+      - n8n-postgres-data:/var/lib/postgresql/data
+    mem_limit: ${POSTGRES_MEM_LIMIT:-512m}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-n8n_vibegraph} -d ${POSTGRES_DB:-n8n_vibegraph}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - vibegraph-automation-net
+
+  qdrant:
+    image: qdrant/qdrant:v1.13.4
+    container_name: vibegraph-qdrant
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${QDRANT_HTTP_PORT:-6333}:6333"
+      - "127.0.0.1:${QDRANT_GRPC_PORT:-6334}:6334"
+    environment:
+      QDRANT__SERVICE__GRPC_PORT: 6334
+      QDRANT__LOG_LEVEL: INFO
+    volumes:
+      - qdrant-vector-data:/qdrant/storage
+    mem_limit: ${QDRANT_MEM_LIMIT:-512m}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - vibegraph-automation-net
+
+  n8n:
+    image: ${N8N_IMAGE:-docker.n8n.io/n8nio/n8n:1.88.0}
+    container_name: vibegraph-n8n
+    restart: unless-stopped
+    ports:
+      - "${N8N_BIND_ADDR:-127.0.0.1}:${N8N_PORT:-5678}:5678"
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: ${POSTGRES_DB:-n8n_vibegraph}
+      DB_POSTGRESDB_USER: ${POSTGRES_USER:-n8n_vibegraph}
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:-change_me_n8n_postgres_secret}
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: 5678
+      N8N_PROTOCOL: ${N8N_PROTOCOL:-http}
+      WEBHOOK_URL: ${WEBHOOK_URL:-http://localhost:5678/}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-vibegraph-local-dev-encryption-key-change-in-prod}
+      N8N_CUSTOM_EXTENSIONS: /opt/n8n-custom-nodes
+      N8N_COMMUNITY_PACKAGES_ALLOW_TOOL_USAGE: "true"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      NODE_OPTIONS: "--max-old-space-size=768"
+      # VibeGraph & Ecosystem Endpoints wired for workflows 01..04
+      VIBEGRAPH_URL: http://vibegraph-server:8585
+      VIBEGRAPH_MCP_URL: http://vibegraph-server:8585/mcp
+      VIBEGRAPH_DEFAULT_REPO_ID: ${VIBEGRAPH_DEFAULT_REPO_ID:-vibegraph}
+      VIBEGRAPH_DEFAULT_REPO_PATH: /workspace/repos
+      QDRANT_URL: http://qdrant:6333
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      ISSUE_TRACKER_API_URL: ${ISSUE_TRACKER_API_URL:-}
+      ISSUE_TRACKER_TOKEN: ${ISSUE_TRACKER_TOKEN:-}
+      ARCHITECTURE_DIGEST_WEBHOOK_URL: ${ARCHITECTURE_DIGEST_WEBHOOK_URL:-}
+    volumes:
+      - n8n-storage:/home/node/.n8n
+      - ./n8n-nodes-vibegraph:/opt/n8n-custom-nodes/n8n-nodes-vibegraph:ro
+      - ./workflows:/opt/vibegraph-workflows:ro
+    mem_limit: ${N8N_MEM_LIMIT:-1g}
+    depends_on:
+      vibegraph-server:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:5678/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 20s
+    networks:
+      - vibegraph-automation-net
+
+volumes:
+  vibegraph-index-data:
+  n8n-postgres-data:
+  qdrant-vector-data:
+  n8n-storage:
+
+networks:
+  vibegraph-automation-net:
+    driver: bridge

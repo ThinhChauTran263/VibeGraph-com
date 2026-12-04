@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VibeGraph Defense Guide</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+
+    :root {
+      --ink: #14231f;
+      --muted: #64736e;
+      --paper: #f4f0e7;
+      --card: #fffdf8;
+      --line: #d8d5ca;
+      --green: #0f766e;
+      --green-soft: #d8efea;
+      --orange: #d97706;
+      --orange-soft: #ffedd5;
+      --red: #b45309;
+      --shadow: 0 18px 50px rgba(20, 35, 31, .10);
+      --sans: 'Space Grotesk', 'Segoe UI', sans-serif;
+      --mono: 'DM Mono', Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: var(--paper); color: var(--ink); }
+    body { font-family: var(--sans); }
+    button { font: inherit; }
+
+    .shell { min-height: 100vh; display: grid; grid-template-columns: 290px minmax(0, 1fr); }
+    .rail {
+      position: sticky; top: 0; height: 100vh; padding: 28px 20px;
+      border-right: 1px solid var(--line); background: #eeeadf;
+      display: flex; flex-direction: column; gap: 22px;
+    }
+    .brand { display: flex; gap: 12px; align-items: center; }
+    .brand-mark { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; background: var(--green); color: white; font-weight: 700; box-shadow: 0 8px 20px rgba(15,118,110,.25); }
+    .brand strong { display: block; font-size: 1.05rem; }
+    .brand small { color: var(--muted); font-size: .72rem; }
+    .rail-note { color: var(--muted); font-size: .8rem; line-height: 1.45; border-left: 3px solid var(--orange); padding-left: 12px; }
+    .nav { display: grid; gap: 6px; overflow: auto; padding-right: 4px; }
+    .nav button { border: 1px solid transparent; background: transparent; color: var(--muted); text-align: left; padding: 9px 10px; border-radius: 9px; cursor: pointer; display: flex; gap: 9px; align-items: center; }
+    .nav button:hover { background: rgba(255,255,255,.55); color: var(--ink); }
+    .nav button.active { background: var(--card); border-color: var(--line); color: var(--ink); box-shadow: 0 5px 14px rgba(20,35,31,.06); }
+    .nav .num { width: 22px; color: var(--orange); font-family: var(--mono); font-size: .72rem; }
+    .rail-footer { margin-top: auto; color: var(--muted); font-size: .72rem; line-height: 1.5; }
+
+    main { min-width: 0; }
+    .topbar { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px clamp(18px, 4vw, 58px); background: rgba(244,240,231,.92); backdrop-filter: blur(14px); border-bottom: 1px solid rgba(216,213,202,.75); }
+    .topbar .context { color: var(--muted); font-size: .82rem; }
+    .controls { display: flex; align-items: center; gap: 8px; }
+    .controls button, .copy { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 7px 11px; cursor: pointer; }
+    .controls button:hover, .copy:hover { border-color: var(--green); color: var(--green); }
+    .progress { width: 110px; height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+    .progress i { display: block; height: 100%; background: var(--orange); transition: width .3s ease; }
+
+    .screen { min-height: calc(100vh - 70px); padding: clamp(24px, 4vw, 60px); display: none; }
+    .screen.active { display: block; animation: enter .35s ease both; }
+    @keyframes enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    .eyebrow { color: var(--orange); text-transform: uppercase; letter-spacing: .16em; font-size: .7rem; font-weight: 700; }
+    h1 { font-size: clamp(2.4rem, 6vw, 6.2rem); line-height: .96; max-width: 850px; margin: 17px 0 20px; letter-spacing: -.055em; }
+    h2 { font-size: clamp(1.8rem, 4vw, 3.8rem); line-height: 1; letter-spacing: -.04em; margin: 12px 0 14px; }
+    h3 { margin: 0 0 10px; font-size: 1rem; }
+    p { line-height: 1.58; }
+    .lede { max-width: 760px; color: var(--muted); font-size: clamp(1rem, 1.7vw, 1.25rem); }
+    .hero-grid { display: grid; grid-template-columns: 1.1fr .9fr; gap: clamp(20px, 5vw, 80px); align-items: end; min-height: 68vh; }
+    .hero-card { padding: 26px; background: var(--ink); color: #f7f4eb; border-radius: 18px; box-shadow: var(--shadow); transform: rotate(1.2deg); }
+    .hero-card code { color: #a7f3d0; }
+    .hero-card .big { font-size: clamp(2.5rem, 6vw, 5rem); font-weight: 700; line-height: .95; letter-spacing: -.06em; margin: 16px 0 24px; }
+    .hero-card ul { padding-left: 18px; color: #cbd5d0; line-height: 1.7; }
+    .rule { height: 1px; background: var(--line); margin: 22px 0; }
+    .tip { border: 1px solid #f2c37b; background: var(--orange-soft); color: #7c4708; padding: 13px 15px; border-radius: 10px; line-height: 1.5; }
+
+    .feature-head { display: flex; justify-content: space-between; gap: 18px; align-items: end; flex-wrap: wrap; }
+    .feature-head .tag { color: var(--green); background: var(--green-soft); border-radius: 99px; padding: 7px 11px; font-family: var(--mono); font-size: .72rem; }
+    .say { margin: 24px 0; padding: 20px 22px; border-left: 5px solid var(--green); background: var(--card); box-shadow: var(--shadow); border-radius: 0 14px 14px 0; font-size: clamp(1rem, 1.7vw, 1.2rem); line-height: 1.55; }
+    .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; }
+    .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; min-width: 0; }
+    .flow-panel { grid-column: span 7; }
+    .code-panel { grid-column: span 5; }
+    .why-panel { grid-column: span 5; }
+    .qa-panel { grid-column: span 7; }
+    .full-panel { grid-column: 1 / -1; }
+    .show-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; }
+    .show-step { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #f7f5ee; min-width: 0; }
+    .show-step em { display: block; color: var(--orange); font-family: var(--mono); font-size: .68rem; font-style: normal; margin-bottom: 6px; }
+    .show-step code { display: block; overflow-wrap: anywhere; color: var(--green); margin-bottom: 6px; }
+    .show-step span { color: var(--muted); font-size: .78rem; line-height: 1.4; }
+    .flow { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 15px; }
+    .flow b { background: var(--green-soft); color: #155e59; border-radius: 8px; padding: 9px 10px; font-size: .82rem; }
+    .flow span { color: var(--orange); font-weight: 700; }
+    code, pre { font-family: var(--mono); }
+    code { font-size: .86em; }
+    pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; background: #1b2925; color: #e5eee9; border-radius: 10px; padding: 14px; font-size: .74rem; line-height: 1.55; }
+    .file-list, .qa-list { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+    .file-list li { padding: 9px 10px; border: 1px dashed var(--line); border-radius: 8px; font-family: var(--mono); font-size: .72rem; overflow-wrap: anywhere; }
+    .qa-list li { padding: 11px 12px; background: #f7f5ee; border-radius: 9px; line-height: 1.45; }
+    .qa-list strong { color: var(--green); display: block; margin-bottom: 4px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+    .chip { border: 1px solid #a9d6cf; color: #176b65; background: #edf9f6; padding: 5px 8px; border-radius: 6px; font-family: var(--mono); font-size: .69rem; }
+    .checklist { display: grid; gap: 9px; margin-top: 18px; }
+    .checklist label { display: flex; gap: 9px; align-items: flex-start; color: var(--muted); line-height: 1.4; }
+    .checklist input { accent-color: var(--green); margin-top: 3px; }
+    .footer-nav { display: flex; justify-content: space-between; gap: 12px; margin-top: 24px; }
+    .footer-nav button { border: 1px solid var(--line); background: var(--card); padding: 10px 14px; border-radius: 9px; cursor: pointer; }
+    .footer-nav button.primary { background: var(--green); border-color: var(--green); color: white; }
+    .small { color: var(--muted); font-size: .82rem; }
+    .search { width: 100%; border: 1px solid var(--line); padding: 10px 11px; border-radius: 8px; background: var(--card); color: var(--ink); }
+    .review-grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 14px; margin-top: 22px; }
+    .timeline { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; counter-reset: review; }
+    .timeline li { counter-increment: review; display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: start; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+    .timeline li::before { content: counter(review, decimal-leading-zero); color: var(--orange); font-family: var(--mono); font-size: .75rem; padding-top: 2px; }
+    .timeline strong { display: block; margin-bottom: 3px; }
+    .timeline span { color: var(--muted); font-size: .82rem; line-height: 1.4; }
+    .command-box { margin-top: 12px; padding: 13px; background: var(--ink); color: #e5eee9; border-radius: 10px; font-family: var(--mono); font-size: .76rem; line-height: 1.6; }
+    .truth-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
+    .truth-table th, .truth-table td { text-align: left; vertical-align: top; padding: 8px; border-bottom: 1px solid var(--line); }
+    .truth-table th { color: var(--green); font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; }
+    .practice { margin-top: 12px; padding: 15px; border: 1px solid #a9d6cf; background: #edf9f6; border-radius: 11px; }
+    .practice-question { font-size: 1.05rem; font-weight: 600; line-height: 1.35; min-height: 48px; }
+    .practice-answer { display: none; color: #155e59; font-size: .86rem; line-height: 1.45; margin-top: 10px; }
+    .practice-answer.visible { display: block; }
+    .practice-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .practice-actions button { border: 1px solid #8bc9bf; background: white; color: #155e59; border-radius: 8px; padding: 7px 10px; cursor: pointer; }
+    .timer { font-family: var(--mono); color: var(--orange); font-size: .76rem; margin-top: 8px; }
+    .review-title { max-width: 900px; }
+
+    @media (max-width: 980px) {
+      .shell { display: block; }
+      .rail { position: static; height: auto; padding: 16px; border-right: 0; border-bottom: 1px solid var(--line); }
+      .rail-footer, .rail-note { display: none; }
+      .nav { display: flex; overflow-x: auto; }
+      .nav button { white-space: nowrap; }
+      .nav .num { display: none; }
+      .hero-grid { grid-template-columns: 1fr; min-height: auto; }
+      .hero-card { transform: none; }
+      .review-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 700px) {
+      .topbar { padding: 12px 16px; }
+      .topbar .context { display: none; }
+      .screen { padding: 26px 16px 40px; }
+      .flow-panel, .code-panel, .why-panel, .qa-panel { grid-column: 1 / -1; }
+      .show-steps { grid-template-columns: 1fr; }
+      .controls .progress { width: 70px; }
+      h1 { font-size: 3.1rem; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="rail">
+      <div class="brand"><div class="brand-mark">VG</div><div><strong>Defense Guide</strong><small>VibeGraph · sổ tay bảo vệ</small></div></div>
+      <div class="rail-note">Đừng học thuộc từng dòng. Hãy nhớ: <b>Input → Flow → Output → Vì sao → Giới hạn</b>.</div>
+      <input class="search" id="search" placeholder="Tìm tính năng / keyword..." aria-label="Tìm tính năng">
+      <nav class="nav" id="nav" aria-label="Các tính năng"></nav>
+      <div class="rail-footer">Phím tắt: ← → chuyển tính năng · Home/End đầu/cuối · C copy bài nói</div>
+    </aside>
+
+    <main>
+      <header class="topbar"><div class="context" id="context">Bản đồ ôn tập theo module</div><div class="controls"><span class="small" id="counter">01 / 11</span><div class="progress"><i id="progress"></i></div><button id="prev" title="Tính năng trước">←</button><button id="next" title="Tính năng sau">→</button></div></header>
+      <section class="screen active" data-screen="0">
+        <div class="hero-grid">
+          <div>
+            <div class="eyebrow">VibeGraph / oral defense operating system</div>
+            <h1>Không giỏi code vẫn trình bày được.</h1>
+            <p class="lede">Mỗi tính năng được rút về một bản đồ ngắn: hội đồng hỏi gì, mở file nào, nói câu nào, và thừa nhận giới hạn ra sao.</p>
+            <div class="rule"></div>
+            <div class="tip"><b>Cách dùng:</b> chọn một tính năng ở menu trái. Đọc “Nói 1 câu”, sau đó tự nói lại bằng lời của bạn. Cuối cùng luyện 3 câu hỏi phản biện.</div>
+            <div class="checklist" id="home-checklist">
+              <label><input type="checkbox"> Tôi hiểu entry point của từng tính năng.</label>
+              <label><input type="checkbox"> Tôi biết 2–4 file cần mở khi bị hỏi code.</label>
+              <label><input type="checkbox"> Tôi nói được lý do thiết kế và giới hạn.</label>
+            </div>
+          </div>
+          <div class="hero-card"><code>defense_formula()</code><div class="big">Input<br>→ Flow<br>→ Output</div><ul><li>Không đọc code từ trên xuống.</li><li>Mở đúng entry point, core logic, output.</li><li>Nếu không nhớ chi tiết, giải thích contract và vai trò.</li></ul></div>
+        </div>
+        <div class="footer-nav"><span></span><button class="primary" data-go="1">Bắt đầu ôn →</button></div>
+      </section>
+      <section class="screen" data-screen="1">
+        <div class="eyebrow">Full rehearsal / 08 minutes</div>
+        <h2 class="review-title">Kịch bản review dự án từ đầu đến cuối</h2>
+        <p class="lede">Dùng trang này để luyện một lượt hoàn chỉnh trước khi đi vào từng tính năng. Mục tiêu là nói theo luồng, không đọc slide.</p>
+        <div class="review-grid">
+          <article class="panel"><h3>Timeline demo</h3><ol class="timeline">
+            <li><div><strong>0:00 — Bài toán</strong><span>AI và developer thiếu context kiến trúc, impact khó, tài liệu dễ lỗi thời.</span></div></li>
+            <li><div><strong>0:45 — Kiến trúc</strong><span>Vue/Sigma → Spring Boot → Parser/Service/Repository → Neo4j; MCP và CLI là client tích hợp.</span></div></li>
+            <li><div><strong>1:30 — Import</strong><span>Upload archive/GitHub → validate → parse → infer → upsert graph → status progress.</span></div></li>
+            <li><div><strong>2:30 — Graph</strong><span>Search, filter, focus, node detail và mở source từ node.</span></div></li>
+            <li><div><strong>3:30 — Impact</strong><span>Chọn node, đổi profile/depth, giải thích blast radius và confidence.</span></div></li>
+            <li><div><strong>4:30 — Use Case</strong><span>Graph → inference → renderer → PlantUML/Mermaid → frontend SVG.</span></div></li>
+            <li><div><strong>5:45 — Realtime</strong><span>Sửa file local → watcher/debounce → incremental reparse → WebSocket patch.</span></div></li>
+            <li><div><strong>6:45 — MCP/CLI</strong><span>AI gọi context tool; CLI scan/diff snapshot rồi gửi patch.</span></div></li>
+          </ol></article>
+          <article class="panel"><h3>Bài mở đầu nên nói</h3><div class="say" style="margin:0 0 14px;font-size:.98rem">“VibeGraph là hệ thống phân tích tĩnh mã nguồn Java, chuyển source thành knowledge graph để phục vụ cả người dùng và AI coding tools. Em sẽ đi theo một luồng: import project, phân tích, lưu graph, trực quan hóa, phân tích impact, sinh diagram và cập nhật realtime.”</div><h3>Ba nguyên tắc lặp lại</h3><ul class="qa-list"><li><strong>Separation of concerns</strong>Controller nhận request, service điều phối, parser hiểu source, repository lưu dữ liệu.</li><li><strong>Deterministic first</strong>Phân tích chính dùng AST/rule; AI chỉ là refinement tùy chọn.</li><li><strong>Honest limitations</strong>Static analysis có giới hạn với reflection, proxy và runtime behavior.</li></ul><div class="command-box"># kiểm tra trước buổi demo<br>mvnw.cmd -q -DskipITs test<br>cd vibegraph-cli<br>node .\bin\vibegraph.js mcp doctor</div></article>
+        </div>
+        <div class="panel" style="margin-top:14px"><h3>Source of truth — nói đúng code hiện tại</h3><table class="truth-table"><thead><tr><th>Tính năng</th><th>Có thể nói</th><th>Không nên khẳng định</th></tr></thead><tbody><tr><td>Use Case</td><td>Deterministic inference + optional LLM label refine</td><td>AI sinh toàn bộ diagram</td></tr><tr><td>Realtime</td><td>Incremental CREATE/MODIFY/DELETE trong flow watcher phù hợp</td><td>Mọi loại import đều là local realtime</td></tr><tr><td>MCP</td><td>Kiểm tra runtime tool list bằng <code>mcp doctor</code></td><td>Thuộc lòng 15 nếu runtime/module guide đang là 18</td></tr><tr><td>Diagrams</td><td>Use Case là flow cần demo chính</td><td>Class/Sequence đã ship nếu code hiện tại không có</td></tr></tbody></table></div>
+        <div class="practice"><div class="eyebrow">Practice mode</div><div class="practice-question" id="practice-question">Bấm “Câu hỏi mới” để luyện phản biện ngẫu nhiên.</div><div class="timer" id="timer">Bạn có 30 giây để tự trả lời.</div><div class="practice-answer" id="practice-answer"></div><div class="practice-actions"><button id="new-question">Câu hỏi mới</button><button id="show-answer">Hiện gợi ý</button><button id="reset-timer">Reset timer</button></div></div>
+        <div class="footer-nav"><button data-go="0">← Trang đầu</button><button class="primary" data-go="2">Vào tính năng đầu tiên →</button></div>
+      </section>
+      <div id="feature-screens"></div>
+    </main>
+  </div>
+
+  <script>
+    const features = [
+      {
+        id: 'project', label: 'Project & Import', module: 'graph / controller / service', title: 'Nhận project và chạy phân tích',
+        say: 'Người dùng import archive hoặc GitHub repository. Backend validate source, đăng ký project, chạy pipeline phân tích và lưu graph vào Neo4j.',
+        flow: ['ImportController', 'Archive/GitHub service', 'AnalyzeService', 'ParserService', 'GraphRepository', 'Neo4j'],
+        files: ['src/main/java/com/vibegraph/graph/controller/ImportController.java', 'src/main/java/com/vibegraph/graph/service/impl/AnalyzeServiceImpl.java', 'src/main/java/com/vibegraph/parser/service/impl/ParserServiceImpl.java', 'src/main/java/com/vibegraph/graph/repository/impl/neo4j/Neo4jGraphRepository.java'],
+        code: '@PostMapping("/import-archive")\npublic ResponseEntity<ApiResponse<ProjectResponse>> importArchive(...)\n\n// AnalyzeServiceImpl\nparserService.parseProject(root, progressListener, limits);\ngraphRepository.upsertAnalysis(projectId, name, path, nodes, edges);',
+        why: ['Controller không parse trực tiếp để giữ separation of concerns.', 'Phân tích nặng đi qua service để có progress, limit và transaction.', 'Graph được ghi atomic để lỗi giữa chừng không tạo graph nửa vời.'],
+        keywords: ['MultipartFile', '202 Accepted', 'ParseResult', 'upsertAnalysis', 'transaction', 'progress'],
+        qa: [['Tại sao không phân tích trong Controller?', 'Controller chỉ là HTTP boundary; service mới điều phối nghiệp vụ.'], ['Nếu một file parse lỗi?', 'Thu warning và tiếp tục các file khác nếu có thể; kết quả vẫn phản ánh warning.'], ['Neo4j lỗi khi ghi?', 'Transaction rollback, tránh trạng thái lưu một phần.']]
+      },
+      {
+        id: 'parser', label: 'Java Parser', module: 'parser / visitor', title: 'Biến source Java thành nodes và edges',
+        say: 'JavaParser tạo AST, các visitor tách từng loại thông tin và trả về NodeData, EdgeData, ParseResult; parser không phụ thuộc Neo4j.',
+        flow: ['.java file', 'JavaParser AST', 'ClassVisitor + MethodVisitor', 'Field/Spring/Import visitors', 'NodeData + EdgeData'],
+        files: ['src/main/java/com/vibegraph/parser/service/impl/ParserServiceImpl.java', 'src/main/java/com/vibegraph/parser/visitor/ClassVisitor.java', 'src/main/java/com/vibegraph/parser/visitor/MethodVisitor.java', 'src/main/java/com/vibegraph/parser/visitor/SpringAnnotationVisitor.java'],
+        code: 'CompilationUnit cu = parser.parse(file).getResult().orElse(null);\n\nClassVisitor classVisitor = new ClassVisitor();\nMethodVisitor methodVisitor = new MethodVisitor(deepCpgEnabled, ...);\nclassVisitor.visit(cu, null);\nmethodVisitor.visit(cu, null);',
+        why: ['Visitor Pattern: mỗi visitor một trách nhiệm.', 'Model trung gian giúp parser độc lập database.', 'Symbol Solver hỗ trợ resolve type và CALLS cross-file.'],
+        keywords: ['AST', 'Visitor Pattern', 'Symbol Solver', 'NodeData', 'EdgeData', 'CALLS', 'HANDLES_ROUTE'],
+        qa: [['Nếu project không compile?', 'AST vẫn parse được nhiều file; symbol resolution có thể giảm độ chính xác và sinh warning.'], ['Overload xử lý thế nào?', 'Identity method dùng full name và parameter types, không chỉ tên method.'], ['AI có parse source không?', 'Không. Parser chính là deterministic AST/Symbol Solver; AI chỉ refine label diagram tùy chọn.']]
+      },
+      {
+        id: 'graph', label: 'Knowledge Graph', module: 'graph / repository / Neo4j', title: 'Lưu quan hệ code để traversal',
+        say: 'Class, Method, Field, Route trở thành node; CALLS, EXTENDS, IMPLEMENTS, INJECTS trở thành edge. Neo4j phù hợp với các câu hỏi traversal nhiều hop.',
+        flow: ['NodeData/EdgeData', 'GraphRepository interface', 'Neo4jGraphRepository', 'Parameterized Cypher', 'GraphDataResponse'],
+        files: ['src/main/java/com/vibegraph/graph/repository/GraphRepository.java', 'src/main/java/com/vibegraph/graph/repository/impl/neo4j/Neo4jGraphRepository.java', 'src/main/java/com/vibegraph/graph/controller/GraphController.java'],
+        code: 'public interface GraphRepository {\n  void upsertNodes(String projectId, List<NodeData> nodes);\n  int upsertEdges(String projectId, List<EdgeData> edges);\n  GraphDataResponse getFullGraph(String projectId);\n  ImpactAnalysisResponse getImpact(...);\n}',
+        why: ['Service phụ thuộc interface, không phụ thuộc trực tiếp Neo4j.', 'Cypher được parameterize và label/type đi qua allow-list.', 'Graph model gần với domain traversal của VibeGraph.'],
+        keywords: ['GraphRepository', 'Neo4j Driver', 'Cypher', 'MERGE', 'traversal', 'DTO', 'allow-list'],
+        qa: [['Tại sao không dùng SQL?', 'Có thể dùng SQL, nhưng dependency traversal sẽ cần nhiều join/recursive CTE; Neo4j biểu diễn node-edge tự nhiên hơn.'], ['Tại sao raw driver?', 'Kiểm soát Cypher, batch write và transaction rõ ràng.'], ['Có trả raw Neo4j record ra API không?', 'Không; map sang DTO để tách persistence khỏi API contract.']]
+      },
+      {
+        id: 'visual', label: 'Graph UI', module: 'Vue / composables / Sigma.js', title: 'Hiển thị graph và tương tác',
+        say: 'Frontend gọi graph API, adapter chuyển DTO thành graph Sigma.js, sau đó GraphCanvas xử lý search, filter, focus, node detail và camera state.',
+        flow: ['GraphView.vue', 'useGraphData.ts', 'graph adapter/store', 'GraphCanvas.vue', 'Sigma.js / WebGL'],
+        files: ['vibegraph-web/src/views/GraphView.vue', 'vibegraph-web/src/composables/useGraphData.ts', 'vibegraph-web/src/components/graph/GraphCanvas.vue', 'vibegraph-web/src/components/panels/FilterPanel.vue'],
+        code: 'const { graph, loading, error } = useGraphData();\n\n// GraphCanvas giữ Sigma instance sống\n// và patch dữ liệu thay vì dựng lại UI cho mọi thay đổi.',
+        why: ['Vue quản lý UI/state; Sigma chuyên render network graph.', 'Baseline/deep mode kiểm soát độ rối của graph.', 'Backend cap node/edge để payload không vô hạn.'],
+        keywords: ['GraphDataResponse', 'Graphology', 'Sigma.js', 'WebGL', 'filter', 'focus', 'payload cap'],
+        qa: [['Nếu graph có quá nhiều node?', 'Server cap payload, frontend có baseline/deep mode và lazy expansion.'], ['Tại sao không dùng SVG thuần?', 'Sigma/WebGL phù hợp network graph lớn hơn DOM/SVG.'], ['Camera có bị reset khi update?', 'Realtime patch trực tiếp graph đang sống, không khởi tạo lại Sigma.']]
+      },
+      {
+        id: 'impact', label: 'Impact Analysis', module: 'graph / traversal / frontend', title: 'Tìm phạm vi ảnh hưởng khi sửa code',
+        say: 'Impact Analysis duyệt graph từ node mục tiêu theo depth và profile, sau đó nhóm kết quả thành will break, likely affected và may need testing.',
+        flow: ['ImpactAnalysisPanel', 'useImpactAnalysis', 'GraphController /impact', 'GraphService', 'Neo4j getImpact'],
+        files: ['src/main/java/com/vibegraph/graph/controller/GraphController.java', 'src/main/java/com/vibegraph/graph/model/ImpactProfile.java', 'src/main/java/com/vibegraph/graph/repository/impl/neo4j/Neo4jGraphRepository.java', 'vibegraph-web/src/composables/useImpactAnalysis.ts'],
+        code: 'ImpactProfile.DEPENDENCY\n  // CALLS | IMPORTS | EXTENDS | IMPLEMENTS | INJECTS\nImpactProfile.STRUCTURAL\n  // CONTAINS | DEFINES | HAS_METHOD | HAS_FIELD\nImpactProfile.TYPE_DATA_FLOW\n  // TYPE_OF | RETURNS | READS | WRITES | STEP_IN_FLOW',
+        why: ['Nhiều profile vì “ảnh hưởng dependency” khác “ảnh hưởng type/data-flow”.', 'Depth làm kết quả dễ đọc và có thứ tự ưu tiên.', 'Kết quả là recommendation từ static analysis, không phải chứng minh runtime tuyệt đối.'],
+        keywords: ['blast radius', 'depth', 'dependency', 'structural', 'type-data-flow', 'risk'],
+        qa: [['Có chính xác 100% không?', 'Không; reflection, proxy và runtime behavior có thể nằm ngoài static graph.'], ['Profile khác nhau ở đâu?', 'Chúng duyệt các nhóm relationship khác nhau phù hợp từng câu hỏi.'], ['Nếu kết quả quá ít?', 'Đổi profile và tăng depth; kiểm tra project đã analyze và deep CPG nếu cần.']]
+      },
+      {
+        id: 'realtime', label: 'Realtime Watcher', module: 'watcher / websocket / incremental', title: 'Sửa file là graph cập nhật',
+        say: 'File Watcher phát hiện CREATE/MODIFY/DELETE, debounce sự kiện, parse lại đúng file, tính delta graph slice và gửi INCREMENTAL qua STOMP.',
+        flow: ['Java WatchService', 'Debounce 500ms', 'FileChangeBroadcaster', 'delete + parseFile + upsert', 'WebSocket INCREMENTAL', 'useGraphRealtime'],
+        files: ['src/main/java/com/vibegraph/watcher/service/impl/FileWatcherServiceImpl.java', 'src/main/java/com/vibegraph/graph/websocket/FileChangeBroadcaster.java', 'src/main/java/com/vibegraph/graph/websocket/GraphUpdateController.java', 'vibegraph-web/src/composables/useGraphRealtime.ts'],
+        code: 'GraphDataResponse before = graphRepository.getFileSlice(...);\ngraphRepository.deleteFile(projectId, storedPath);\nif (event.type() != DELETE) {\n  ParseResult parsed = parserService.parseFile(absolutePath);\n  graphRepository.upsertNodes(...);\n  graphRepository.upsertEdges(...);\n}\ngraphUpdateController.broadcastIncremental(...);',
+        why: ['Chỉ re-parse file đổi, giảm latency và CPU.', 'Debounce gom nhiều event của một lần Save.', 'Patch tại chỗ giữ camera/zoom của người dùng.'],
+        keywords: ['WatchService', 'debounce', 'CREATE', 'MODIFY', 'DELETE', 'file slice', 'INCREMENTAL', 'STOMP'],
+        qa: [['Tại sao không full analyze?', 'Full analyze tốn hơn và gửi payload lớn; incremental đủ cho thay đổi cục bộ.'], ['CLI watch có giống server watcher không?', 'CLI theo dõi máy developer rồi gửi patch; server watcher theo dõi root backend truy cập được.'], ['Thay đổi global thì sao?', 'Có thể cần full analysis để rebuild symbol registry và global inference.']]
+      },
+      {
+        id: 'source', label: 'Source Viewer', module: 'REST / source guard / frontend', title: 'Mở source an toàn từ node',
+        say: 'Từ node trên graph, người dùng đọc một đoạn source bounded và redacted. Service dùng chung guard để chặn path traversal và truy cập ngoài project root.',
+        flow: ['Node Detail', 'SourceController', 'ProjectOwnershipGuard', 'SourceFileService', 'bounded/redacted content', 'CodeViewerModal'],
+        files: ['src/main/java/com/vibegraph/graph/controller/SourceController.java', 'src/main/java/com/vibegraph/mcp/source/SourceFileService.java', 'vibegraph-web/src/composables/useSourceCode.ts', 'vibegraph-web/src/components/panels/CodeViewerModal.vue'],
+        code: 'ownershipGuard.assertOwner(projectId);\nSourceContent content =\n  sourceFileService.readRange(projectId, path, startLine, endLine);\nreturn ResponseEntity.ok(ApiResponse.success(content));',
+        why: ['Controller không tự đụng filesystem; dùng service hardened dùng chung với MCP.', 'Project-relative path tránh leak absolute server path.', 'Bounded read giảm rủi ro lộ source và payload quá lớn.'],
+        keywords: ['ownership', 'root confinement', 'path traversal', 'redaction', 'bounded read', 'project-relative'],
+        qa: [['Có đọc được ../.env không?', 'Không; path phải nằm trong registered source root, extension và sensitive file đều bị kiểm soát.'], ['Vì sao cần redaction?', 'Source có thể chứa secret hoặc property nhạy cảm; viewer chỉ nên trả nội dung cần thiết.'], ['MCP đọc source bằng code khác không?', 'Không; MCP dùng chung SourceFileService/SourceGraphSupport.']]
+      },
+      {
+        id: 'usecase', label: 'Gen Use Case', module: 'diagram / inference / renderer', title: 'Từ graph kỹ thuật thành business goal',
+        say: 'Use Case generator lấy graph, suy luận actor và business domain bằng rule xác định, làm đẹp nhãn, rồi render cùng một model thành PlantUML và Mermaid.',
+        flow: ['DiagramController', 'UseCaseDiagramService', 'InferenceEngine', 'Beautifier + relation inferer', 'optional LLM refine', 'UmlUseCaseRenderer', 'DiagramPanel'],
+        files: ['src/main/java/com/vibegraph/diagram/controller/DiagramController.java', 'src/main/java/com/vibegraph/diagram/service/impl/UseCaseDiagramServiceImpl.java', 'src/main/java/com/vibegraph/diagram/service/impl/UseCaseInferenceEngine.java', 'src/main/java/com/vibegraph/diagram/service/impl/UmlUseCaseRenderer.java'],
+        code: 'GraphDataResponse graph = graphService.getFullGraph(projectId);\nInferenceResult result = inferenceEngine.infer(graph, mode);\nuseCases = semanticRefiner.refineLabels(systemName, useCases);\nString plantUml = renderer.toPlantUml(...);\nString mermaid = renderer.toMermaid(...);',
+        why: ['Inference tách khỏi renderer để dễ test và đổi format.', 'Deterministic engine là tầng chính; LLM chỉ refine label và có fallback.', 'Confidence/warning phản ánh giới hạn static inference.'],
+        keywords: ['actor', 'business goal', 'domain', 'View/Manage', 'confidence', 'PlantUML', 'Mermaid', 'fallback'],
+        qa: [['Vì sao không tạo một use case cho mỗi endpoint?', 'Endpoint là chi tiết kỹ thuật; Use Case mô tả mục tiêu business nên các endpoint cùng domain được gom.'], ['AI có tự bịa relation không?', 'Không; LLM chỉ refine label trong các ID đã tồn tại, không thêm/xóa phần tử.'], ['Vì sao không tự sinh extend?', 'Static graph không đủ bằng chứng cho optional condition/extension point, nên không đoán để tránh sai nghiệp vụ.']]
+      },
+      {
+        id: 'mcp', label: 'MCP Server', module: 'Spring AI / tools / security', title: 'Cung cấp context có cấu trúc cho AI',
+        say: 'MCP biến khả năng truy vấn graph và source thành các tool có schema để Cursor, Claude Code hoặc Kiro gọi đúng context trước khi sinh code.',
+        flow: ['AI coding tool', 'MCP /mcp', 'McpServerConfig', 'MeteredToolCallback', 'specific tool', 'Graph/Source service', 'Neo4j/source root'],
+        files: ['src/main/java/com/vibegraph/common/config/McpServerConfig.java', 'src/main/java/com/vibegraph/mcp/MeteredToolCallback.java', 'src/main/java/com/vibegraph/mcp/tool/ArchitectureTool.java', 'src/main/java/com/vibegraph/mcp/tool/ImpactAnalysisTool.java'],
+        code: 'ToolCallbackProvider baseProvider =\n  MethodToolCallbackProvider.builder()\n    .toolObjects(architectureTool, classContextTool,\n      impactAnalysisTool, sourceFileTool, ...)\n    .build();\n\n// Wrap callback: auth + ownership + credits + telemetry',
+        why: ['Tool nhỏ có input/output rõ, AI dễ chọn và response ít token.', 'Wrapper gom cross-cutting auth/ownership/credit/telemetry.', 'Project-bound API key giới hạn phạm vi truy cập.'],
+        keywords: ['MCP', 'tool schema', 'Streamable HTTP', '/mcp', 'project-bound API key', 'ToolCallback', 'context'],
+        qa: [['MCP khác REST thế nào?', 'REST là endpoint cho client; MCP công bố tool có name/description/schema để AI tự chọn trong reasoning.'], ['MCP có scan ổ đĩa tùy ý không?', 'Không; chỉ project đã import/analyze và source root hợp lệ.'], ['LLM không gọi được tool thì sao?', 'Frontend/API vẫn hoạt động; MCP là integration layer, không phải lõi parser/graph.']]
+      },
+      {
+        id: 'cli', label: 'CLI', module: 'Node.js / scan / diff / patch', title: 'Workflow terminal cho developer',
+        say: 'CLI scan thư mục, so sánh snapshot, chỉ gửi file changed/deleted lên backend; lệnh watch lặp lại quy trình đó theo debounce.',
+        flow: ['vibegraph.js', 'dispatchCommand', 'scanner.js', 'snapshot.js', 'diff changed/deleted', 'HTTP patch', 'backend graph update'],
+        files: ['vibegraph-cli/bin/vibegraph.js', 'vibegraph-cli/lib/push.js', 'vibegraph-cli/lib/watch.js', 'vibegraph-cli/lib/scanner.js', 'vibegraph-cli/lib/snapshot.js'],
+        code: 'const scan = await scanDirectory(rootDir, ignoreRules);\nconst previous = await loadSnapshot(snapshotId);\nconst { changed, deleted } =\n  diffSnapshot(currentState, previous);\nconst payload = { files, deletions, dryRun };\nawait apiRequest(request.endpoint, request.options);\nawait saveSnapshot(snapshotId, currentState);',
+        why: ['Không gửi toàn bộ project, giảm payload và thời gian.', 'Snapshot giúp phát hiện deletion.', 'Safety guard chặn scan thiếu hoặc delete batch nguy hiểm.'],
+        keywords: ['Node.js 20+', 'scanner', 'snapshot', 'diff', 'dry-run', 'patch', 'debounce 800ms', 'fs.watch'],
+        qa: [['Snapshot để làm gì?', 'Lưu trạng thái push thành công để tính changed/deleted ở lần sau.'], ['Tại sao có dry-run?', 'Cho xem patch dự kiến mà không thay đổi backend hoặc snapshot thật.'], ['Nếu scan không đầy đủ?', 'Không gửi patch vì có thể hiểu nhầm file bị xóa; yêu cầu sửa scan hoặc thu hẹp root.']]
+      },
+      {
+        id: 'auth', label: 'Auth & Security', module: 'JWT / API key / ownership', title: 'Tách browser session và machine access',
+        say: 'Browser dùng JWT access/refresh session; CLI và MCP dùng project-bound API key. Ownership và các guard được kiểm tra ở boundary trước khi đọc hoặc sửa dữ liệu.',
+        flow: ['Browser login', 'JWT filter + refresh cookie', 'REST ownership', 'MCP/CLI API key', 'project access guard', 'business operation'],
+        files: ['src/main/java/com/vibegraph/auth/web/AuthController.java', 'src/main/java/com/vibegraph/auth/web/JwtAuthFilter.java', 'src/main/java/com/vibegraph/auth/web/ApiKeyAuthFilter.java', 'src/main/java/com/vibegraph/common/ownership/ProjectOwnershipGuard.java'],
+        code: 'POST /api/auth/login  → access + refresh session\nJwtAuthFilter          → browser request\nApiKeyAuthFilter       → CLI/MCP request\nProjectOwnershipGuard  → project boundary',
+        why: ['JWT phù hợp lifecycle browser: refresh/logout/session.', 'API key gắn project phù hợp machine-to-machine và dễ rotate/revoke.', 'Ownership guard chống đọc project của user khác.'],
+        keywords: ['JWT', 'refresh token', 'API key', 'ownership', 'CSRF', 'rate limit', 'project scope'],
+        qa: [['Tại sao không dùng một token cho tất cả?', 'Browser session và machine credential có lifecycle/scope khác nhau.'], ['API key bị lộ thì sao?', 'Key bị giới hạn theo project và có thể rotate/revoke.'], ['Login brute force xử lý đâu?', 'Auth flow có LoginThrottleGuard và ghi nhận success/failure.']]
+      }
+    ];
+
+    const nav = document.getElementById('nav');
+    const screens = document.getElementById('feature-screens');
+    let allScreens = [];
+    let current = 0;
+    let timerId = null;
+    let secondsLeft = 30;
+    const practiceQuestions = [
+      ['Tại sao VibeGraph dùng Neo4j thay vì chỉ dùng PostgreSQL?', 'Vì chức năng chính là traversal nhiều node-edge như CALLS, EXTENDS và impact theo depth. SQL vẫn làm được nhưng cần recursive CTE/join phức tạp hơn. Trade-off là phải vận hành thêm Neo4j và quản lý Cypher.'],
+      ['MCP khác REST API như thế nào?', 'REST là endpoint cho client; MCP công bố tool có tên, mô tả và input/output schema để AI tự chọn trong reasoning. MCP vẫn gọi service lõi, không thay thế parser hoặc graph.'],
+      ['Tại sao CLI cần snapshot?', 'Snapshot là baseline của lần push thành công trước. Nó giúp tính changed/deleted và tránh phải gửi toàn bộ project. Safety guard chặn scan thiếu để không hiểu nhầm thành deletion.'],
+      ['Nếu LLM hoặc Gemini bị lỗi thì Gen Use Case có chạy không?', 'Có. UseCaseInferenceEngine deterministic tạo model chính; LLM chỉ refine label tùy chọn và có fallback/no-op.'],
+      ['Realtime có phân tích lại toàn project không?', 'Không với thay đổi cục bộ: watcher lấy file slice, xóa dữ liệu cũ của file, parseFile, upsert và broadcast INCREMENTAL. Thay đổi global có thể cần full analysis.'],
+      ['Nếu project dùng reflection hoặc dynamic proxy thì Impact Analysis có chính xác không?', 'Không thể tuyệt đối. Đây là giới hạn static analysis; hệ thống dùng profile/depth/confidence và xem kết quả như blast-radius recommendation.'],
+      ['Tại sao parser dùng Visitor Pattern?', 'Mỗi visitor chỉ extract một concern như class, method, field hoặc Spring route; dễ test, dễ mở rộng và tránh một class parser quá lớn.'],
+      ['Nếu hội đồng hỏi một helper bạn không nhớ thì trả lời sao?', 'Giải thích contract: helper nhận input gì, làm vai trò gì, trả output gì và được dùng ở bước nào. Không đoán implementation detail; mở helper để đối chiếu nếu cần.'],
+      ['Tại sao Use Case không tạo một oval cho mỗi endpoint?', 'Endpoint là chi tiết kỹ thuật; Use Case mô tả mục tiêu actor. Engine gom endpoint cùng domain thành View/Manage để diagram ở business level.'],
+      ['API key và JWT khác nhau như thế nào?', 'JWT/refresh session phù hợp browser user lifecycle; project-bound API key phù hợp CLI/MCP machine access, giới hạn một project và dễ rotate/revoke.'],
+      ['Nếu Neo4j lỗi giữa lúc lưu phân tích thì sao?', 'Full analysis dùng atomic upsertAnalysis transaction; lỗi làm rollback, tránh graph nửa hoàn chỉnh.'],
+      ['Tại sao source viewer không đọc file trực tiếp trong Controller?', 'Controller dùng SourceFileService hardened dùng chung với MCP để áp dụng ownership, root confinement, traversal protection, redaction và size/line limits.']
+    ];
+
+    function esc(value) { return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c])); }
+    function renderNav(filter = '') {
+      nav.innerHTML = '';
+      if (!filter || 'kịch bản review practice phản biện'.includes(filter.toLowerCase())) {
+        const reviewButton = document.createElement('button');
+        reviewButton.dataset.go = '1';
+        reviewButton.innerHTML = '<span class="num">00</span><span>Kịch bản review</span>';
+        reviewButton.addEventListener('click', () => show(1));
+        nav.appendChild(reviewButton);
+      }
+      features.forEach((f, i) => {
+        const haystack = `${f.label} ${f.module} ${f.keywords.join(' ')}`.toLowerCase();
+        if (filter && !haystack.includes(filter.toLowerCase())) return;
+        const b = document.createElement('button');
+        b.dataset.go = String(i + 2);
+        b.innerHTML = `<span class="num">${String(i + 1).padStart(2, '0')}</span><span>${esc(f.label)}</span>`;
+        b.addEventListener('click', () => show(i + 2));
+        nav.appendChild(b);
+      });
+    }
+
+    function featureMarkup(f, index) {
+      const showSteps = f.files.slice(0, 4).map((file, step) => {
+        const labels = ['ENTRY POINT', 'ORCHESTRATOR', 'CORE / DATA', 'OUTPUT / UI'];
+        const scripts = [
+          '“Đây là nơi tính năng bắt đầu và kiểm tra request/quyền.”',
+          '“Đây là lớp điều phối các bước nghiệp vụ, không làm mọi thứ trực tiếp.”',
+          '“Đây là logic chính hoặc nơi dữ liệu được truy vấn/lưu.”',
+          '“Đây là nơi kết quả được trả về, broadcast hoặc hiển thị.”'
+        ];
+        return `<div class="show-step"><em>BƯỚC ${step + 1} · ${labels[step]}</em><code>${esc(file)}</code><span>${scripts[step]}</span></div>`;
+      }).join('');
+      return `<section class="screen" data-screen="${index + 2}">
+        <div class="feature-head"><div><div class="eyebrow">Feature ${String(index + 1).padStart(2, '0')} · ${esc(f.module)}</div><h2>${esc(f.title)}</h2></div><span class="tag">${esc(f.id)}</span></div>
+        <div class="say"><b>Nói 1 câu:</b> ${esc(f.say)}</div>
+        <div class="grid">
+          <article class="panel flow-panel"><h3>Luồng cần nhớ</h3><div class="flow">${f.flow.map((x, i) => `${i ? '<span>→</span>' : ''}<b>${esc(x)}</b>`).join('')}</div><div class="rule"></div><h3>Keyword để bám khi giải thích</h3><div class="chips">${f.keywords.map(x => `<span class="chip">${esc(x)}</span>`).join('')}</div></article>
+          <article class="panel code-panel"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h3>Đoạn code nên mở</h3><button class="copy" data-copy="${index}">Copy</button></div><pre>${esc(f.code)}</pre><div class="rule"></div><h3>File cần bookmark</h3><ul class="file-list">${f.files.map(x => `<li>${esc(x)}</li>`).join('')}</ul></article>
+          <article class="panel why-panel"><h3>Vì sao thiết kế như vậy?</h3><ul class="qa-list">${f.why.map(x => `<li>${esc(x)}</li>`).join('')}</ul><div class="tip" style="margin-top:12px"><b>Câu nối:</b> “Điểm này giúp code dễ test, dễ thay đổi và giữ ranh giới trách nhiệm rõ ràng.”</div></article>
+          <article class="panel qa-panel"><h3>Hội đồng có thể hỏi</h3><ul class="qa-list">${f.qa.map(([q, a]) => `<li><strong>${esc(q)}</strong>${esc(a)}</li>`).join('')}</ul><div class="tip" style="margin-top:12px"><b>Nếu không nhớ chi tiết:</b> “Em xin giải thích theo contract: đoạn này nhận input…, xử lý…, trả output…; implementation helper cụ thể em có thể mở trực tiếp để đối chiếu.”</div></article>
+          <article class="panel full-panel"><h3>Show code protocol — mở theo đúng thứ tự</h3><div class="show-steps">${showSteps}</div><div class="tip" style="margin-top:12px"><b>Cách đọc method:</b> nhìn tên method → input parameters → return type → 2–3 lời gọi chính → câu return. Không cần giải thích từng dòng Java.</div></article>
+        </div>
+        <div class="footer-nav"><button data-go="${index + 1}">← Trước</button><button class="primary" data-go="${index === features.length - 1 ? 0 : index + 3}">${index === features.length - 1 ? 'Về trang đầu' : 'Tính năng tiếp theo →'}</button></div>
+      </section>`;
+    }
+
+    features.forEach((f, i) => { screens.insertAdjacentHTML('beforeend', featureMarkup(f, i)); });
+    allScreens = Array.from(document.querySelectorAll('.screen'));
+    renderNav();
+
+    function show(n) {
+      current = Math.max(0, Math.min(features.length + 1, Number(n) || 0));
+      allScreens.forEach((s, i) => s.classList.toggle('active', i === current));
+      document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('active', Number(b.dataset.go) === current));
+      const totalScreens = features.length + 2;
+      document.getElementById('counter').textContent = `${String(current + 1).padStart(2, '0')} / ${String(totalScreens).padStart(2, '0')}`;
+      document.getElementById('progress').style.width = `${(current / (totalScreens - 1)) * 100}%`;
+      document.getElementById('context').textContent = current === 0 ? 'Bản đồ ôn tập theo module' : current === 1 ? 'Kịch bản review dự án · practice mode' : `${features[current - 2].label} · ${features[current - 2].module}`;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    document.addEventListener('click', e => {
+      const target = e.target.closest('[data-go]');
+      if (target) show(target.dataset.go);
+      const copy = e.target.closest('[data-copy]');
+      if (copy) {
+        const text = features[Number(copy.dataset.copy)].say;
+        navigator.clipboard?.writeText(text);
+        copy.textContent = 'Đã copy';
+        setTimeout(() => copy.textContent = 'Copy', 1200);
+      }
+    });
+    document.getElementById('prev').addEventListener('click', () => show(current - 1));
+    document.getElementById('next').addEventListener('click', () => show(current + 1));
+    document.getElementById('search').addEventListener('input', e => renderNav(e.target.value));
+    function paintTimer() {
+      const timer = document.getElementById('timer');
+      if (timer) timer.textContent = `Còn ${secondsLeft} giây — trả lời theo: trực tiếp → bằng chứng code → lý do → giới hạn.`;
+    }
+    function startTimer() {
+      clearInterval(timerId);
+      secondsLeft = 30;
+      paintTimer();
+      timerId = setInterval(() => {
+        secondsLeft -= 1;
+        paintTimer();
+        if (secondsLeft <= 0) clearInterval(timerId);
+      }, 1000);
+    }
+    function newPracticeQuestion() {
+      const [question, answer] = practiceQuestions[Math.floor(Math.random() * practiceQuestions.length)];
+      document.getElementById('practice-question').textContent = question;
+      const answerEl = document.getElementById('practice-answer');
+      answerEl.textContent = answer;
+      answerEl.classList.remove('visible');
+      startTimer();
+    }
+    document.getElementById('new-question').addEventListener('click', newPracticeQuestion);
+    document.getElementById('show-answer').addEventListener('click', () => document.getElementById('practice-answer').classList.toggle('visible'));
+    document.getElementById('reset-timer').addEventListener('click', startTimer);
+    document.addEventListener('keydown', e => {
+      if (e.target.matches('input')) return;
+      if (e.key === 'ArrowRight') show(current + 1);
+      if (e.key === 'ArrowLeft') show(current - 1);
+      if (e.key === 'Home') show(0);
+      if (e.key === 'End') show(features.length + 1);
+      if (e.key.toLowerCase() === 'c' && current > 1) navigator.clipboard?.writeText(features[current - 2].say);
+    });
+    show(0);
+  </script>
+</body>
+</html>

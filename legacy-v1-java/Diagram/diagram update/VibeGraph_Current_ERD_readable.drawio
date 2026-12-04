@@ -1,0 +1,331 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" modified="2026-09-02T00:00:00.000Z" agent="VibeGraph readable ERD generator" version="24.7.17">
+  <diagram id="overview-readable" name="Overview">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="3200" pageHeight="1900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="ov-title" value="VibeGraph - Readable data architecture ERD" parent="1" vertex="1" style="text;html=1;strokeColor=none;fillColor=none;fontSize=22;fontStyle=1;align=left;verticalAlign=middle;">
+          <mxGeometry x="50" y="25" width="2700" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="ov-pg" value="PostgreSQL&#10;relational control plane&#10;27 primary table instances" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e0f2fe;strokeColor=#0369a1;fontSize=16;fontStyle=1;align=center;verticalAlign=middle;">
+          <mxGeometry x="180" y="300" width="800" height="420" as="geometry" />
+        </mxCell>
+        <mxCell id="ov-supa" value="Supabase realtime&#10;7 physical table instances&#10;soft refs to primary data" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#b45309;fontSize=16;fontStyle=1;align=center;verticalAlign=middle;">
+          <mxGeometry x="1120" y="300" width="800" height="420" as="geometry" />
+        </mxCell>
+        <mxCell id="ov-n4" value="Neo4j graph data plane&#10;labels + directed relationships&#10;projectId tenant key" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;fontSize=16;fontStyle=1;align=center;verticalAlign=middle;">
+          <mxGeometry x="2060" y="300" width="800" height="420" as="geometry" />
+        </mxCell>
+        <mxCell id="ov-note" value="&lt;b&gt;Đây là tệp đọc được, không phải một canvas nén toàn bộ hệ thống.&lt;/b&gt;&lt;br&gt;Mỗi trang PostgreSQL được chia theo domain để chữ, PK/FK và cardinality còn đọc được ở mức zoom mặc định. Neo4j được tách khỏi ERD quan hệ vì node/relationship không phải foreign key.&lt;br&gt;&lt;br&gt;&lt;b&gt;Nguồn kiểm chứng:&lt;/b&gt; Flyway PostgreSQL V1-V32, Supabase V1, GraphVocabulary, Neo4j Cypher V1/V2 và neo4j-schema.md. Sơ đồ bám source; muốn xác nhận production tuyệt đối vẫn phải introspect database đang chạy." parent="1" vertex="1" style="swimlane;startSize=28;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#c2410c;fontSize=11;align=left;verticalAlign=top;spacing=7;">
+          <mxGeometry x="180" y="900" width="2700" height="650" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="pg-core-readable" name="PostgreSQL Core">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2800" pageHeight="2300" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Identity, ownership, plans and API key lifecycle." parent="1" vertex="1" style="text;html=1;strokeColor=none;fillColor=none;fontSize=22;fontStyle=1;align=left;verticalAlign=middle;">
+          <mxGeometry x="50" y="25" width="2700" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-users" value="&lt;b&gt;users&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;email VARCHAR(255) NOT NULL UQ(lower(email))&amp;#xa;password_hash VARCHAR(255) NULL&amp;#xa;display_name VARCHAR(120) NULL&amp;#xa;avatar_url VARCHAR(512) NULL&amp;#xa;email_verified BOOLEAN NOT NULL&amp;#xa;role VARCHAR(20) NOT NULL&amp;#xa;quota_bytes BIGINT NOT NULL&amp;#xa;used_bytes BIGINT NOT NULL&amp;#xa;deactivated BOOLEAN NOT NULL&amp;#xa;deactivated_at TIMESTAMPTZ NULL&amp;#xa;deactivation_reason VARCHAR(500) NULL&amp;#xa;deactivation_reason_safe VARCHAR(240) NULL&amp;#xa;created_at/updated_at TIMESTAMPTZ&amp;#xa;CK role, used_bytes; TRG updated" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="110" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-user_identities" value="&lt;b&gt;user_identities&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;FK user_id UUID -&gt; users.id CASCADE&amp;#xa;provider VARCHAR(20) NOT NULL&amp;#xa;provider_user_id VARCHAR(255) NOT NULL&amp;#xa;email VARCHAR(255) NULL&amp;#xa;created_at TIMESTAMPTZ&amp;#xa;UQ(provider, provider_user_id); CK provider" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1440" y="110" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-projects" value="&lt;b&gt;projects&lt;/b&gt;&amp;#xa;PK project_id VARCHAR(64)&amp;#xa;FK owner_id UUID -&gt; users.id CASCADE&amp;#xa;name VARCHAR(255) NOT NULL&amp;#xa;source_type VARCHAR(20) NOT NULL&amp;#xa;source_ref VARCHAR(64) NULL&amp;#xa;source_branch VARCHAR(100) NULL&amp;#xa;size_bytes BIGINT NOT NULL&amp;#xa;status VARCHAR(20) NOT NULL&amp;#xa;deleted_at TIMESTAMPTZ NULL&amp;#xa;created_at/updated_at TIMESTAMPTZ&amp;#xa;CK source/status; IDX owner, deleted_at" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="580" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-api_keys" value="&lt;b&gt;api_keys&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;FK user_id UUID -&gt; users.id CASCADE&amp;#xa;FK project_id VARCHAR(64) NULL -&gt; projects.project_id SET NULL&amp;#xa;key_hash VARCHAR(255) NOT NULL UQ&amp;#xa;key_prefix VARCHAR(16) NOT NULL&amp;#xa;name VARCHAR(120) NULL&amp;#xa;secret_cipher TEXT NULL&amp;#xa;last_used_at/expires_at TIMESTAMPTZ NULL&amp;#xa;disabled_at/deleted_at TIMESTAMPTZ NULL&amp;#xa;disabled_by VARCHAR(16) NULL&amp;#xa;disabled_reason VARCHAR(255) NULL&amp;#xa;locked_by VARCHAR(255) NULL&amp;#xa;created_at TIMESTAMPTZ&amp;#xa;CK disabled_by; PI live(user,project)" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1440" y="580" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-plans" value="&lt;b&gt;plans&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;code VARCHAR(32) NOT NULL UQ&amp;#xa;name VARCHAR(120) NOT NULL&amp;#xa;storage_limit_bytes BIGINT NOT NULL&amp;#xa;api_key_limit INTEGER NOT NULL&amp;#xa;monthly_credit_limit INTEGER NOT NULL&amp;#xa;contact_sales_required BOOLEAN NOT NULL&amp;#xa;is_active BOOLEAN NOT NULL&amp;#xa;sort_order INTEGER NOT NULL&amp;#xa;created_at/updated_at TIMESTAMPTZ&amp;#xa;CK limits/sort" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="1050" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-user_account_settings" value="&lt;b&gt;user_account_settings&lt;/b&gt;&amp;#xa;PK/FK user_id UUID -&gt; users.id CASCADE&amp;#xa;FK plan_id UUID -&gt; plans.id&amp;#xa;storage_quota_override_bytes BIGINT NULL&amp;#xa;api_key_creation_disabled BOOLEAN NOT NULL&amp;#xa;blocked_at TIMESTAMPTZ NULL&amp;#xa;blocked_reason VARCHAR(255) NULL&amp;#xa;blocked_reason_safe VARCHAR(255) NULL&amp;#xa;created_at/updated_at TIMESTAMPTZ&amp;#xa;CK quota override" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1440" y="1050" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-project_usage" value="&lt;b&gt;project_usage&lt;/b&gt;&amp;#xa;PK/FK project_id VARCHAR(64) -&gt; projects.project_id CASCADE&amp;#xa;FK owner_id UUID -&gt; users.id CASCADE&amp;#xa;storage_bytes BIGINT NOT NULL&amp;#xa;updated_at TIMESTAMPTZ&amp;#xa;CK storage; owner equality is service invariant" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="1520" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-pg-core-readable" value="&lt;b&gt;Trang domain: PostgreSQL Core&lt;/b&gt;&lt;br&gt;Identity, ownership, plans and API key lifecycle.&lt;br&gt;&lt;br&gt;Quan hệ tới billing/support/CLI nằm ở các trang domain tương ứng; không bị xoá khỏi schema, chỉ tách khỏi canvas để tránh đường chồng chéo.&lt;br&gt;&lt;br&gt;&lt;b&gt;Ký hiệu:&lt;/b&gt; solid arrow = physical FK; UQ = unique; CK = check; PI = partial index; TRG = trigger; logical/service invariant được ghi ngay trong bảng." parent="1" vertex="1" style="swimlane;startSize=28;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#c2410c;fontSize=11;align=left;verticalAlign=top;spacing=7;">
+          <mxGeometry x="70" y="1990" width="2660" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-pg-core-readable-pg-fk-0" value="user_id" parent="1" edge="1" source="pg-users" target="pg-user_identities" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmany;startArrow=ERone;fontSize=10;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-pg-core-readable-pg-fk-1" value="owner_id" parent="1" edge="1" source="pg-users" target="pg-projects" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmany;startArrow=ERone;fontSize=10;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-pg-core-readable-pg-fk-2" value="user_id" parent="1" edge="1" source="pg-users" target="pg-api_keys" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmany;startArrow=ERone;fontSize=10;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-pg-core-readable-pg-fk-3" value="project_id" parent="1" edge="1" source="pg-projects" target="pg-api_keys" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmany;startArrow=ERone;fontSize=10;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-pg-core-readable-pg-fk-4" value="user_id" parent="1" edge="1" source="pg-users" target="pg-user_account_settings" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmany;startArrow=ERone;fontSize=10;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-pg-core-readable-pg-fk-5" value="plan_id" parent="1" edge="1" source="pg-plans" target="pg-user_account_settings" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmany;startArrow=ERone;fontSize=10;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-pg-core-readable-pg-fk-6" value="project_id" parent="1" edge="1" source="pg-projects" target="pg-project_usage" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmany;startArrow=ERone;fontSize=10;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-pg-core-readable-pg-fk-7" value="owner_id" parent="1" edge="1" source="pg-users" target="pg-project_usage" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmany;startArrow=ERone;fontSize=10;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="pg-billing-readable" name="PostgreSQL Billing">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2800" pageHeight="2300" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Credits, pricing and metering." parent="1" vertex="1" style="text;html=1;strokeColor=none;fillColor=none;fontSize=22;fontStyle=1;align=left;verticalAlign=middle;">
+          <mxGeometry x="50" y="25" width="2700" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-user_credit_balances" value="&lt;b&gt;user_credit_balances&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;FK user_id UUID -&gt; users.id CASCADE&amp;#xa;period_start/period_end DATE NOT NULL&amp;#xa;credits_limit_snapshot INTEGER NOT NULL&amp;#xa;credits_used INTEGER NOT NULL&amp;#xa;credits_adjustment INTEGER NOT NULL&amp;#xa;created_at/updated_at TIMESTAMPTZ&amp;#xa;UQ(user_id,period_start,period_end); CK period/limits" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="110" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-credit_pricing_rules" value="&lt;b&gt;credit_pricing_rules&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;operation_code VARCHAR(64) NOT NULL UQ&amp;#xa;display_name VARCHAR(120) NOT NULL&amp;#xa;base_credits NUMERIC(12,4)&amp;#xa;per_file_credits NUMERIC(12,4)&amp;#xa;per_mb_credits NUMERIC(12,4)&amp;#xa;per_1k_nodes_credits NUMERIC(12,4)&amp;#xa;minimum_credits INTEGER&amp;#xa;is_active BOOLEAN&amp;#xa;created_at/updated_at TIMESTAMPTZ&amp;#xa;CK all costs &gt;= 0" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1440" y="110" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-credit_ledger" value="&lt;b&gt;credit_ledger&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;FK user_id UUID -&gt; users.id CASCADE&amp;#xa;FK project_id VARCHAR(64) NULL -&gt; projects.project_id SET NULL&amp;#xa;FK balance_id UUID NULL -&gt; user_credit_balances.id SET NULL&amp;#xa;source VARCHAR(20) NOT NULL&amp;#xa;operation_code VARCHAR(64) NOT NULL&amp;#xa;credits_delta INTEGER NOT NULL&amp;#xa;metadata JSONB NOT NULL&amp;#xa;created_at TIMESTAMPTZ&amp;#xa;CK source; delta &lt;&gt; 0; cross-field consistency is service-enforced" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="580" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-import_pricing_tiers" value="&lt;b&gt;import_pricing_tiers&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;operation_code VARCHAR(64) NOT NULL&amp;#xa;tier_code VARCHAR(20) NOT NULL&amp;#xa;max_files INTEGER NULL&amp;#xa;credits INTEGER NOT NULL&amp;#xa;sort_order INTEGER NOT NULL&amp;#xa;created_at/updated_at TIMESTAMPTZ&amp;#xa;UQ(operation_code,tier_code); CK values; TRG" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1440" y="580" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-pg-billing-readable" value="&lt;b&gt;Trang domain: PostgreSQL Billing&lt;/b&gt;&lt;br&gt;Credits, pricing and metering.&lt;br&gt;&lt;br&gt;&lt;code&gt;credit_ledger.user_id/project_id/balance_id&lt;/code&gt; là FK riêng lẻ; consistency giữa chúng chủ yếu do service kiểm tra.&lt;br&gt;&lt;br&gt;&lt;b&gt;Ký hiệu:&lt;/b&gt; solid arrow = physical FK; UQ = unique; CK = check; PI = partial index; TRG = trigger; logical/service invariant được ghi ngay trong bảng." parent="1" vertex="1" style="swimlane;startSize=28;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#c2410c;fontSize=11;align=left;verticalAlign=top;spacing=7;">
+          <mxGeometry x="70" y="1050" width="2660" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-pg-billing-readable-pg-fk-14" value="balance_id" parent="1" edge="1" source="pg-user_credit_balances" target="pg-credit_ledger" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmany;startArrow=ERone;fontSize=10;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="pg-support-readable" name="PostgreSQL Support &amp; Security">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2800" pageHeight="2300" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Support, notifications, anti-abuse, audit and refresh sessions." parent="1" vertex="1" style="text;html=1;strokeColor=none;fillColor=none;fontSize=22;fontStyle=1;align=left;verticalAlign=middle;">
+          <mxGeometry x="50" y="25" width="2700" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-feedback_reports" value="&lt;b&gt;feedback_reports&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;FK user_id UUID NULL -&gt; users.id SET NULL&amp;#xa;status VARCHAR(20) NOT NULL&amp;#xa;category VARCHAR(20) NOT NULL&amp;#xa;title VARCHAR(255) NOT NULL&amp;#xa;created_at/closed_at/delete_after TIMESTAMPTZ NULL&amp;#xa;CK status/category/delete_after" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="110" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-feedback_messages" value="&lt;b&gt;feedback_messages&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;FK report_id UUID -&gt; feedback_reports.id CASCADE&amp;#xa;FK sender_user_id UUID NULL -&gt; users.id SET NULL&amp;#xa;sender_role VARCHAR(20) NOT NULL&amp;#xa;body TEXT NOT NULL&amp;#xa;created_at TIMESTAMPTZ&amp;#xa;CK sender_role" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1440" y="110" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-feature_flags" value="&lt;b&gt;feature_flags&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;flag_key VARCHAR(120) NOT NULL UQ&amp;#xa;scope VARCHAR(20) NOT NULL&amp;#xa;display_name VARCHAR(160) NOT NULL&amp;#xa;enabled BOOLEAN NOT NULL&amp;#xa;description VARCHAR(500) NULL&amp;#xa;created_at/updated_at TIMESTAMPTZ&amp;#xa;CK scope; TRG updated" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="580" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-announcements" value="&lt;b&gt;announcements&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;FK created_by_user_id UUID NULL -&gt; users.id SET NULL&amp;#xa;type VARCHAR(40) NOT NULL&amp;#xa;severity VARCHAR(20) NOT NULL&amp;#xa;target VARCHAR(40) NOT NULL&amp;#xa;title VARCHAR(160) NOT NULL&amp;#xa;body VARCHAR(2000) NOT NULL&amp;#xa;starts_at/ends_at TIMESTAMPTZ NULL&amp;#xa;dismissible/active BOOLEAN NOT NULL&amp;#xa;created_at/updated_at TIMESTAMPTZ&amp;#xa;CK type/severity/target/window; TRG" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1440" y="580" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-user_notifications" value="&lt;b&gt;user_notifications&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;FK user_id UUID -&gt; users.id CASCADE&amp;#xa;FK announcement_id UUID -&gt; announcements.id CASCADE&amp;#xa;read_at/dismissed_at TIMESTAMPTZ NULL&amp;#xa;created_at TIMESTAMPTZ&amp;#xa;UQ(user_id, announcement_id)" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="1050" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-security_events" value="&lt;b&gt;security_events&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;FK subject_user_id UUID NULL -&gt; users.id SET NULL&amp;#xa;event_type VARCHAR(60) NOT NULL&amp;#xa;severity VARCHAR(20) NOT NULL&amp;#xa;api_key_ref VARCHAR(120) NULL&amp;#xa;source VARCHAR(40) NULL&amp;#xa;description VARCHAR(1000) NULL&amp;#xa;created_at TIMESTAMPTZ&amp;#xa;CK event_type/severity; PI user index" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1440" y="1050" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-request_events" value="&lt;b&gt;request_events&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;FK user_id UUID NULL -&gt; users.id SET NULL&amp;#xa;api_key_ref VARCHAR(120) NULL&amp;#xa;ip_address VARCHAR(120) NOT NULL&amp;#xa;route VARCHAR(240) NOT NULL&amp;#xa;http_method VARCHAR(10) NOT NULL&amp;#xa;status INTEGER NOT NULL&amp;#xa;event_type VARCHAR(40) NOT NULL&amp;#xa;occurred_at TIMESTAMPTZ&amp;#xa;IDX time/user/ip" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="1520" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-ip_blocks" value="&lt;b&gt;ip_blocks&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;ip_address VARCHAR(120) NOT NULL UQ&amp;#xa;safe_reason VARCHAR(240) NOT NULL&amp;#xa;expires_at TIMESTAMPTZ NULL&amp;#xa;FK created_by UUID NULL -&gt; users.id SET NULL&amp;#xa;created_at/updated_at TIMESTAMPTZ&amp;#xa;active BOOLEAN NOT NULL&amp;#xa;TRG updated" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1440" y="1520" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-audit_logs" value="&lt;b&gt;audit_logs&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;actor_user_id UUID NULL -&gt; users.id SET NULL (historical ref; FK dropped V15)&amp;#xa;target_user_id UUID NULL -&gt; users.id SET NULL (historical ref; FK dropped V15)&amp;#xa;action VARCHAR(80) NOT NULL&amp;#xa;target_type VARCHAR(80) NULL&amp;#xa;target_id VARCHAR(160) NULL&amp;#xa;outcome VARCHAR(20) NOT NULL&amp;#xa;ip_address VARCHAR(64) NULL&amp;#xa;details VARCHAR(4000) NOT NULL&amp;#xa;created_at TIMESTAMPTZ&amp;#xa;CK outcome; logical actor/target refs" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="1990" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-audit_retention_settings" value="&lt;b&gt;audit_retention_settings&lt;/b&gt;&amp;#xa;PK id SMALLINT (service singleton id=1; not DB-enforced)&amp;#xa;retention_days INTEGER NOT NULL&amp;#xa;FK updated_by UUID NULL -&gt; users.id SET NULL&amp;#xa;updated_at TIMESTAMPTZ&amp;#xa;CK 1..3650; TRG" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1440" y="1990" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-refresh_sessions" value="&lt;b&gt;refresh_sessions&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;FK user_id UUID -&gt; users.id CASCADE&amp;#xa;family_id UUID NOT NULL&amp;#xa;token_hash VARCHAR(64) NOT NULL UQ&amp;#xa;expires_at TIMESTAMPTZ NOT NULL&amp;#xa;last_used_at/revoked_at TIMESTAMPTZ NULL&amp;#xa;revoke_reason VARCHAR(40) NULL&amp;#xa;replaced_by_id UUID NULL (logical self-ref; no FK)&amp;#xa;created_at TIMESTAMPTZ" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="2460" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-pg-support-readable" value="&lt;b&gt;Trang domain: PostgreSQL Support &amp; Security&lt;/b&gt;&lt;br&gt;Support, notifications, anti-abuse, audit and refresh sessions.&lt;br&gt;&lt;br&gt;V15 đã bỏ FK vật lý khỏi actor/target của &lt;code&gt;audit_logs&lt;/code&gt;; &lt;code&gt;replaced_by_id&lt;/code&gt; của refresh session là logical self-reference.&lt;br&gt;&lt;br&gt;&lt;b&gt;Ký hiệu:&lt;/b&gt; solid arrow = physical FK; UQ = unique; CK = check; PI = partial index; TRG = trigger; logical/service invariant được ghi ngay trong bảng." parent="1" vertex="1" style="swimlane;startSize=28;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#c2410c;fontSize=11;align=left;verticalAlign=top;spacing=7;">
+          <mxGeometry x="70" y="2930" width="2660" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-pg-support-readable-pg-fk-9" value="report_id" parent="1" edge="1" source="pg-feedback_reports" target="pg-feedback_messages" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmany;startArrow=ERone;fontSize=10;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-pg-support-readable-pg-fk-17" value="announcement_id" parent="1" edge="1" source="pg-announcements" target="pg-user_notifications" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmany;startArrow=ERone;fontSize=10;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="pg-cli-readable" name="PostgreSQL CLI &amp; Orchestration">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2800" pageHeight="2300" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="CLI device authorization, task orchestration and infrastructure history." parent="1" vertex="1" style="text;html=1;strokeColor=none;fillColor=none;fontSize=22;fontStyle=1;align=left;verticalAlign=middle;">
+          <mxGeometry x="50" y="25" width="2700" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-cli_device_authorizations" value="&lt;b&gt;cli_device_authorizations&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;device_code_hash/browser_secret_hash/poll_secret_hash VARCHAR(64) NOT NULL&amp;#xa;code_challenge VARCHAR(128) NOT NULL&amp;#xa;user_code VARCHAR(16) NOT NULL&amp;#xa;device_name VARCHAR(120) NULL&amp;#xa;status VARCHAR(16) NOT NULL&amp;#xa;FK user_id UUID NULL -&gt; users.id CASCADE&amp;#xa;FK project_id VARCHAR(64) NULL -&gt; projects.project_id SET NULL&amp;#xa;project_name VARCHAR(255) NULL&amp;#xa;FK api_key_id UUID NULL -&gt; api_keys.id SET NULL&amp;#xa;FK preferred_api_key_id UUID NULL -&gt; api_keys.id SET NULL&amp;#xa;credential_cipher TEXT NULL&amp;#xa;expires_at/approved_at/consumed_at/created_at TIMESTAMPTZ&amp;#xa;CK status" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="110" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-agent_tasks" value="&lt;b&gt;agent_tasks&lt;/b&gt;&amp;#xa;PK id VARCHAR(120)&amp;#xa;description VARCHAR(1000) NOT NULL&amp;#xa;status VARCHAR(40) NOT NULL&amp;#xa;retry_count/max_retries INTEGER NOT NULL&amp;#xa;version BIGINT NOT NULL&amp;#xa;replacement_task_id VARCHAR(120) NULL -&gt; agent_tasks.id (FK V30)&amp;#xa;created_at/updated_at/completed_at TIMESTAMPTZ&amp;#xa;CK status/retries" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1440" y="110" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-agent_task_dependencies" value="&lt;b&gt;agent_task_dependencies&lt;/b&gt;&amp;#xa;PK(task_id, dependency_task_id)&amp;#xa;FK task_id VARCHAR(120) -&gt; agent_tasks.id CASCADE&amp;#xa;FK dependency_task_id VARCHAR(120) -&gt; agent_tasks.id CASCADE (V30)&amp;#xa;IDX dependency_task_id" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="580" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-agent_task_dependents" value="&lt;b&gt;agent_task_dependents&lt;/b&gt;&amp;#xa;PK(task_id, dependent_task_id)&amp;#xa;FK task_id VARCHAR(120) -&gt; agent_tasks.id CASCADE&amp;#xa;FK dependent_task_id VARCHAR(120) -&gt; agent_tasks.id CASCADE (V30)&amp;#xa;IDX dependent_task_id" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1440" y="580" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg-infrastructure_operation_history" value="&lt;b&gt;infrastructure_operation_history&lt;/b&gt;&amp;#xa;PK id VARCHAR(64)&amp;#xa;trace_id VARCHAR(64) NOT NULL&amp;#xa;project_id VARCHAR(160) NULL (logical ref; no FK)&amp;#xa;project_name VARCHAR(160) NULL&amp;#xa;operation_type VARCHAR(24) NOT NULL&amp;#xa;operation VARCHAR(160) NULL&amp;#xa;status VARCHAR(24) NOT NULL&amp;#xa;started_at/completed_at TIMESTAMPTZ&amp;#xa;duration_ms BIGINT NOT NULL&amp;#xa;nodes/edges INTEGER NOT NULL&amp;#xa;ram_before/peak/increase/after_cooldown BIGINT&amp;#xa;cooldown_complete BOOLEAN&amp;#xa;cpu_avg/peak/core_seconds DOUBLE&amp;#xa;storage_added/disk_read/disk_write BIGINT&amp;#xa;concurrent_heavy_operations INTEGER&amp;#xa;backend_version/measurement_type/confidence/stop_reason VARCHAR&amp;#xa;created_at/updated_at TIMESTAMPTZ&amp;#xa;IDX completed_at,id" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#334155;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="1050" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-pg-cli-readable" value="&lt;b&gt;Trang domain: PostgreSQL CLI &amp; Orchestration&lt;/b&gt;&lt;br&gt;CLI device authorization, task orchestration and infrastructure history.&lt;br&gt;&lt;br&gt;Các dependency edges của agent task là self-FK; &lt;code&gt;infrastructure_operation_history.project_id&lt;/code&gt; là logical reference, không phải FK.&lt;br&gt;&lt;br&gt;&lt;b&gt;Ký hiệu:&lt;/b&gt; solid arrow = physical FK; UQ = unique; CK = check; PI = partial index; TRG = trigger; logical/service invariant được ghi ngay trong bảng." parent="1" vertex="1" style="swimlane;startSize=28;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#c2410c;fontSize=11;align=left;verticalAlign=top;spacing=7;">
+          <mxGeometry x="70" y="1520" width="2660" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-pg-cli-readable-pg-fk-27" value="replacement_task_id" parent="1" edge="1" source="pg-agent_tasks" target="pg-agent_tasks" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmany;startArrow=ERone;fontSize=10;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-pg-cli-readable-pg-fk-28" value="task_id" parent="1" edge="1" source="pg-agent_tasks" target="pg-agent_task_dependencies" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmany;startArrow=ERone;fontSize=10;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-pg-cli-readable-pg-fk-29" value="dependency_task_id" parent="1" edge="1" source="pg-agent_tasks" target="pg-agent_task_dependencies" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmany;startArrow=ERone;fontSize=10;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-pg-cli-readable-pg-fk-30" value="task_id" parent="1" edge="1" source="pg-agent_tasks" target="pg-agent_task_dependents" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmany;startArrow=ERone;fontSize=10;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-pg-cli-readable-pg-fk-31" value="dependent_task_id" parent="1" edge="1" source="pg-agent_tasks" target="pg-agent_task_dependents" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmany;startArrow=ERone;fontSize=10;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="supabase-readable" name="Supabase Realtime">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2800" pageHeight="1900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Supabase schema: vibegraph_realtime - 7 table instances" parent="1" vertex="1" style="text;html=1;strokeColor=none;fillColor=none;fontSize=22;fontStyle=1;align=left;verticalAlign=middle;">
+          <mxGeometry x="50" y="25" width="2700" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="supa-feedback_reports" value="&lt;b&gt;feedback_reports&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;user_id UUID NULL (soft ref -&gt; primary users.id)&amp;#xa;status/category/title&amp;#xa;created_at/closed_at/delete_after&amp;#xa;CK status/category/delete_after" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#b45309;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="110" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="supa-feedback_messages" value="&lt;b&gt;feedback_messages&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;FK report_id UUID -&gt; vibegraph_realtime.feedback_reports.id CASCADE&amp;#xa;sender_user_id UUID NULL (soft ref)&amp;#xa;sender_role/body&amp;#xa;created_at&amp;#xa;CK sender_role" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#b45309;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1440" y="110" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="supa-project_runtime_status" value="&lt;b&gt;project_runtime_status&lt;/b&gt;&amp;#xa;PK project_id VARCHAR(64)&amp;#xa;status VARCHAR(40) NOT NULL&amp;#xa;progress INTEGER 0..100&amp;#xa;message TEXT NULL&amp;#xa;updated_at TIMESTAMPTZ&amp;#xa;IDX updated_at" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#b45309;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="580" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="supa-request_events" value="&lt;b&gt;request_events&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;user_id UUID NULL (soft ref)&amp;#xa;api_key_ref VARCHAR(120) NULL&amp;#xa;ip_address/route/http_method&amp;#xa;status/event_type&amp;#xa;occurred_at TIMESTAMPTZ&amp;#xa;IDX time/user/ip" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#b45309;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1440" y="580" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="supa-security_events" value="&lt;b&gt;security_events&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;subject_user_id UUID NULL (soft ref)&amp;#xa;event_type/severity&amp;#xa;api_key_ref/source/description&amp;#xa;created_at TIMESTAMPTZ&amp;#xa;CK severity; PI user" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#b45309;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="1050" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="supa-announcements" value="&lt;b&gt;announcements&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;type/severity/target&amp;#xa;title/body&amp;#xa;starts_at/ends_at&amp;#xa;dismissible/active&amp;#xa;created_by_user_id UUID NULL (soft ref)&amp;#xa;created_at/updated_at&amp;#xa;CK type/severity/target/window; TRG" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#b45309;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1440" y="1050" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="supa-user_notifications" value="&lt;b&gt;user_notifications&lt;/b&gt;&amp;#xa;PK id UUID&amp;#xa;user_id UUID NOT NULL (soft ref)&amp;#xa;FK announcement_id UUID -&gt; realtime.announcements.id CASCADE&amp;#xa;read_at/dismissed_at&amp;#xa;created_at&amp;#xa;UQ(user_id,announcement_id)" parent="1" vertex="1" style="swimlane;startSize=32;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#b45309;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="1520" width="1220" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="supa-e" value="report_id" parent="1" edge="1" source="supa-feedback_reports" target="supa-feedback_messages" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmany;startArrow=ERone;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="supa-e2" value="announcement_id" parent="1" edge="1" source="supa-announcements" target="supa-user_notifications" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmany;startArrow=ERone;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="supa-note" value="&lt;b&gt;Physical schema riêng:&lt;/b&gt; chỉ hai FK nội bộ realtime được vẽ. Các user/project ids hướng về PostgreSQL chính là soft references, không phải cross-database FK.&lt;br&gt;&lt;br&gt;Nguồn: &lt;code&gt;src/main/resources/db/supabase/V1__init_realtime_storage.sql&lt;/code&gt; và &lt;code&gt;supabase-realtime-storage.md&lt;/code&gt;." parent="1" vertex="1" style="swimlane;startSize=28;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#b45309;fontSize=11;align=left;verticalAlign=top;spacing=7;">
+          <mxGeometry x="70" y="1550" width="2660" height="300" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="neo4j-nodes-readable" name="Neo4j Nodes">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="3300" pageHeight="3000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Neo4j Graph - node labels and key properties" parent="1" vertex="1" style="text;html=1;strokeColor=none;fillColor=none;fontSize=22;fontStyle=1;align=left;verticalAlign=middle;">
+          <mxGeometry x="50" y="25" width="2700" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="n4-Project" value="&lt;b&gt;:Project&lt;/b&gt;&amp;#xa;id UNIQUE; name; path (implementation) / rootPath (contract); createdAt; lastAnalyzedAt; analysisStatus" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ecfeff;strokeColor=#0e7490;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="110" width="1450" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="n4-Package" value="&lt;b&gt;:Package&lt;/b&gt;&amp;#xa;projectId; fullName UNIQUE per project; name" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ecfeff;strokeColor=#0e7490;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1650" y="110" width="1450" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="n4-File" value="&lt;b&gt;:File&lt;/b&gt;&amp;#xa;projectId; filePath UNIQUE per project; name; lineCount; checksum; lastModified" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ecfeff;strokeColor=#0e7490;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="540" width="1450" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="n4-Class" value="&lt;b&gt;:Class&lt;/b&gt;&amp;#xa;projectId; fullName; name; filePath; lineNumber/endLine; visibility; isAbstract/isFinal/isStatic/isInner; springLayer; springAnnotations; signatureSnippet" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#15803d;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1650" y="540" width="1450" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="n4-Interface" value="&lt;b&gt;:Interface&lt;/b&gt;&amp;#xa;projectId; fullName; name; filePath; lineNumber/endLine; visibility; isInner; signatureSnippet" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#15803d;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="970" width="1450" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="n4-Enum" value="&lt;b&gt;:Enum&lt;/b&gt;&amp;#xa;projectId; fullName; name; filePath; lineNumber/endLine; visibility; values; signatureSnippet" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#15803d;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1650" y="970" width="1450" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="n4-Record" value="&lt;b&gt;:Record&lt;/b&gt;&amp;#xa;projectId; fullName; name; filePath; signatureSnippet" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#15803d;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="1400" width="1450" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="n4-DBModel" value="&lt;b&gt;:DBModel&lt;/b&gt;&amp;#xa;projectId; fullName; name; persistence metadata (parser-dependent)" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#15803d;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1650" y="1400" width="1450" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="n4-Annotation" value="&lt;b&gt;:Annotation&lt;/b&gt;&amp;#xa;projectId; fullName; name; filePath; lineNumber; retention; target" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#15803d;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="1830" width="1450" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="n4-External" value="&lt;b&gt;:External&lt;/b&gt;&amp;#xa;projectId; fullName; name (stub for unresolved external endpoint)" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#c2410c;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1650" y="1830" width="1450" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="n4-Method" value="&lt;b&gt;:Method&lt;/b&gt;&amp;#xa;projectId; fullName; name; paramTypes; filePath; lineNumber/endLine; kind; visibility; isAbstract/isStatic/isFinal/isSynchronized; returnType; paramNames; throwsTypes; httpMethod/routePath; springAnnotations; isStub; snippet" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#15803d;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="2260" width="1450" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="n4-Constructor" value="&lt;b&gt;:Constructor&lt;/b&gt;&amp;#xa;Method label + kind=CONSTRUCTOR in contract; implementation may represent as Method" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#15803d;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1650" y="2260" width="1450" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="n4-Field" value="&lt;b&gt;:Field&lt;/b&gt;&amp;#xa;projectId; fullName; name; paramTypes=[]; filePath; lineNumber; visibility; isStatic/isFinal; isInjected; declaredType; springAnnotations" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#15803d;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="2690" width="1450" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="n4-LocalVariable" value="&lt;b&gt;:LocalVariable&lt;/b&gt;&amp;#xa;kind local|parameter; declaredType; only when deep-cpg-enabled" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#c2410c;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="1650" y="2690" width="1450" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="n4-Route---APIEndpoint" value="&lt;b&gt;:Route / APIEndpoint&lt;/b&gt;&amp;#xa;projectId; fullName; httpMethod; routePath; handlerFullName; filePath; lineNumber; consumesType; producesType; pathVariables; middleware. Parser emits APIEndpoint; Route is contract alias." parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#c2410c;fontSize=11;align=left;verticalAlign=top;spacing=6;">
+          <mxGeometry x="70" y="3120" width="1450" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="n4-node-note" value="&lt;b&gt;Identity:&lt;/b&gt; projectId là tenant key. Composite uniqueness và implementation caveats không được suy ra từ hình node; xem trang &lt;code&gt;Neo4j Relationships &amp; Indexes&lt;/code&gt;. &lt;b&gt;Route/APIEndpoint&lt;/b&gt; là cùng khái niệm endpoint: parser hiện emit APIEndpoint, contract dùng Route." parent="1" vertex="1" style="swimlane;startSize=28;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#c2410c;fontSize=11;align=left;verticalAlign=top;spacing=7;">
+          <mxGeometry x="70" y="2550" width="3160" height="300" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="neo4j-rel-readable" name="Neo4j Relationships &amp; Indexes">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="4200" pageHeight="3000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Neo4j Graph - canonical relationships, constraints and implementation status" parent="1" vertex="1" style="text;html=1;strokeColor=none;fillColor=none;fontSize=22;fontStyle=1;align=left;verticalAlign=middle;">
+          <mxGeometry x="50" y="25" width="2700" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="n4-rel" value="&lt;b&gt;Relationship catalog (canonical direction)&lt;/b&gt;&lt;br&gt;&lt;b&gt;Structure:&lt;/b&gt; Project-[:CONTAINS]-&gt;Package; Package-[:CONTAINS]-&gt;File; File-[:DEFINES]-&gt;Class|Interface|Enum|Record|DBModel|Method|Field; Type-[:HAS_METHOD]-&gt;Method; Type-[:HAS_FIELD]-&gt;Field; Type-[:HAS_INNER]-&gt;Type.&lt;br&gt;&lt;b&gt;Hierarchy:&lt;/b&gt; Class-[:EXTENDS]-&gt;Class; Class-[:IMPLEMENTS]-&gt;Interface; Interface-[:EXTENDS]-&gt;Interface; Method-[:OVERRIDES]-&gt;Method.&lt;br&gt;&lt;b&gt;Type/import:&lt;/b&gt; File-[:IMPORTS]-&gt;Class|Interface|Enum|Annotation; Field-[:TYPE_OF]-&gt;Type; Method-[:RETURNS|PARAMETER_TYPE|THROWS]-&gt;Type.&lt;br&gt;&lt;b&gt;Calls/control:&lt;/b&gt; Method-[:CALLS {lineNumber,targetType,confidence,rawTarget,callKind}]-&gt;Method; Method|Constructor-[:INSTANTIATES]-&gt;Class|External; Method|Constructor-[:STEP_IN_FLOW {flowId,entrypoint,stepIndex,...}]-&gt;Method|Constructor.&lt;br&gt;&lt;b&gt;Spring/API:&lt;/b&gt; Class-[:INJECTS]-&gt;Class|Interface; Method-[:HANDLES_ROUTE]-&gt;Route/APIEndpoint; element-[:ANNOTATED_BY {lineNumber}]-&gt;Annotation.&lt;br&gt;&lt;b&gt;Deep CPG (opt-in):&lt;/b&gt; Method|Constructor-[:READS|WRITES]-&gt;Field|LocalVariable; Method|Constructor-[:CATCHES]-&gt;Class|External.&lt;br&gt;&lt;b&gt;Contract-only:&lt;/b&gt; OWNS is allow-listed but current parser does not emit it. Event/dynamic types may be allow-listed with zero rows." parent="1" vertex="1" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#c2410c;fontSize=12;align=left;verticalAlign=top;spacing=7;">
+          <mxGeometry x="70" y="120" width="4000" height="760" as="geometry" />
+        </mxCell>
+        <mxCell id="n4-constraints" value="&lt;b&gt;Constraints / indexes from V1__init_schema.cypher&lt;/b&gt;&lt;br&gt;&lt;b&gt;Unique:&lt;/b&gt; Project.id; Package(projectId,fullName); File(projectId,filePath); Class/Interface/Enum/Annotation(projectId,fullName); Method(projectId,fullName,paramTypes); Field(projectId,fullName); Route(projectId,httpMethod,routePath).&lt;br&gt;&lt;b&gt;Lookup indexes:&lt;/b&gt; Class/Interface/Method/Field(projectId,name); Class(projectId,springLayer); Route(projectId,routePath); File(projectId,filePath); Method(projectId,isStub).&lt;br&gt;&lt;b&gt;Fulltext:&lt;/b&gt; node_search over Class, Interface, Enum, Method, Field, Annotation properties name/fullName.&lt;br&gt;&lt;b&gt;V2:&lt;/b&gt; Symbol(projectId) and Symbol(projectId,fullName) indexes. Tenant rule: every query must filter projectId." parent="1" vertex="1" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#c2410c;fontSize=12;align=left;verticalAlign=top;spacing=7;">
+          <mxGeometry x="70" y="1050" width="4000" height="600" as="geometry" />
+        </mxCell>
+        <mxCell id="n4-status" value="&lt;b&gt;Implementation status / evidence boundary&lt;/b&gt;&lt;br&gt;Schema contract: &lt;code&gt;VibeGraph-specs-2month/neo4j-schema.md&lt;/code&gt;. Vocabulary: &lt;code&gt;GraphVocabulary.java&lt;/code&gt;. Current emitted labels/edges are documented in the roadmap section of neo4j-schema.md. Current parser has historically not emitted all target Package/File/OWNS patterns; endpoint label is APIEndpoint while Route is the contract/frontend name. Deep CPG LocalVariable/READS/WRITES/CATCHES depends on &lt;code&gt;deep-cpg-enabled&lt;/code&gt;. Do not infer runtime counts from this design alone; live Neo4j introspection is required." parent="1" vertex="1" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#c2410c;fontSize=12;align=left;verticalAlign=top;spacing=7;">
+          <mxGeometry x="70" y="1850" width="4000" height="700" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

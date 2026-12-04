@@ -1,0 +1,11 @@
+[package]
+name = "vg-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Canonical Code Property Graph (CPG), symbol, relationship, impact, cluster, and execution flow models for VibeGraph Next-Gen"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }

@@ -1,0 +1,9 @@
+org.springframework.web.util.NestedServletException: Request processing failed: java.lang.IllegalArgumentException: LineItem quantity must be positive
+	at org.springframework.web.servlet.FrameworkServlet.processRequest(FrameworkServlet.java:1019)
+	at jakarta.servlet.http.HttpServlet.service(HttpServlet.java:658)
+Caused by: java.lang.IllegalArgumentException: LineItem quantity must be positive
+	at showcase.java.StripeGateway.charge(StripeGateway.java:16)
+	at showcase.java.OrderController.lambda$processCheckout$0(OrderController.java:34)
+	at java.base/java.util.stream.ReferencePipeline$3$1.accept(ReferencePipeline.java:197)
+	at showcase.java.OrderController.processCheckout(OrderController.java:34)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)

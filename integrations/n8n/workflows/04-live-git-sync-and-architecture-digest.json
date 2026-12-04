@@ -1,0 +1,375 @@
+{
+  "name": "04 - Live Git Sync & Architecture Drift / Tech-Debt Digest",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## VibeGraph Workflow 04: Live Git Sync & Architecture Digest\n**Triggers:**\n1. **Git Push Webhook** (`POST /webhook/vibegraph-git-push`) for instant incremental SHA-256 re-index.\n2. **Scheduled Cron** (Daily 08:00) for architecture governance & cohesion delta audits.\n3. **VibeGraph Trigger (SSE)** listening live to `vg-server` (`Architecture Drift Alert` + `Blast Radius Alert`).\n\nComputes functional cluster cohesion deltas, cross-cluster coupling ratios, god-symbol fan-in hotspots, and dispatches an executive + staff-engineer Tech-Debt Digest.",
+        "height": 240,
+        "width": 680,
+        "color": 6
+      },
+      "id": "d4000004-0004-4000-8000-000000000001",
+      "name": "Sticky Note - Sync & Architecture Digest",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        140,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vibegraph-git-push",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "d4000004-0004-4000-8000-000000000002",
+      "name": "Git Push Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        160,
+        320
+      ],
+      "webhookId": "vg-live-git-push-sync"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "d4000004-0004-4000-8000-000000000003",
+      "name": "Daily Architecture Digest Cron",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        160,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "transportMode": "sse",
+        "events": [
+          "index_completed",
+          "architecture_drift",
+          "blast_radius_alert"
+        ],
+        "minRiskLevel": "HIGH",
+        "repoIdFilter": "",
+        "sseReconnectDelayMs": 2000
+      },
+      "id": "d4000004-0004-4000-8000-000000000004",
+      "name": "VibeGraph Live Drift & Risk SSE Trigger",
+      "type": "n8n-nodes-vibegraph.vibeGraphTrigger",
+      "typeVersion": 1,
+      "position": [
+        160,
+        680
+      ],
+      "credentials": {
+        "vibeGraphApi": {
+          "id": "vg-default-cred",
+          "name": "VibeGraph Local API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.body ?? $input.first().json;\n\nconst isSseEvent = Boolean(raw._trigger_transport === 'sse' || raw.event_type);\nconst isGitPush = Boolean(raw.commits || raw.after || raw.ref);\n\nconst repoId = String(\n  raw.repo_id ??\n  raw.repository?.name ??\n  $env.VIBEGRAPH_DEFAULT_REPO_ID ??\n  'vibegraph'\n);\nconst repoPath = String(\n  raw.repo_path ??\n  raw.path ??\n  $env.VIBEGRAPH_DEFAULT_REPO_PATH ??\n  '.'\n);\n\nconst baseRef = String(raw.before ?? raw.base_ref ?? 'HEAD~1');\nconst headRef = String(raw.after ?? raw.head_ref ?? 'HEAD');\n\nreturn [{\n  json: {\n    trigger_kind: isSseEvent ? `sse:${raw.event_type}` : (isGitPush ? 'git_push' : 'scheduled_cron'),\n    repo_id: repoId,\n    repo_path: repoPath,\n    base_ref: baseRef,\n    head_ref: headRef,\n    sse_alert_summary: raw.summary ?? ''\n  }\n}];"
+      },
+      "id": "d4000004-0004-4000-8000-000000000005",
+      "name": "Normalize Sync & Digest Parameters",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "analyzeRepository",
+        "repoId": "={{ $json.repo_id }}",
+        "repoPath": "={{ $json.repo_path }}",
+        "incremental": true,
+        "languages": []
+      },
+      "id": "d4000004-0004-4000-8000-000000000006",
+      "name": "VibeGraph: Incremental Re-Index",
+      "type": "n8n-nodes-vibegraph.vibeGraph",
+      "typeVersion": 1,
+      "position": [
+        720,
+        500
+      ],
+      "credentials": {
+        "vibeGraphApi": {
+          "id": "vg-default-cred",
+          "name": "VibeGraph Local API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "detectGitChanges",
+        "repoId": "={{ $('Normalize Sync & Digest Parameters').item.json.repo_id }}",
+        "changeInputMode": "gitRefs",
+        "baseRef": "={{ $('Normalize Sync & Digest Parameters').item.json.base_ref }}",
+        "headRef": "={{ $('Normalize Sync & Digest Parameters').item.json.head_ref }}",
+        "changesMaxDepth": 3
+      },
+      "id": "d4000004-0004-4000-8000-000000000007",
+      "name": "VibeGraph: Commit Window Change Delta",
+      "type": "n8n-nodes-vibegraph.vibeGraph",
+      "typeVersion": 1,
+      "position": [
+        980,
+        500
+      ],
+      "credentials": {
+        "vibeGraphApi": {
+          "id": "vg-default-cred",
+          "name": "VibeGraph Local API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ ($env.VIBEGRAPH_URL || 'http://127.0.0.1:8585') + '/api/v1/graph?repo_id=' + encodeURIComponent($('Normalize Sync & Digest Parameters').item.json.repo_id) + '&max_nodes=2500' }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "d4000004-0004-4000-8000-000000000008",
+      "name": "Fetch Low-RAM Graph & Cluster Snapshot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1240,
+        500
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const indexStats = $('VibeGraph: Incremental Re-Index').first().json;\nconst changeDelta = $('VibeGraph: Commit Window Change Delta').first().json;\nconst graphSnap = $input.first().json ?? {};\nconst syncMeta = $('Normalize Sync & Digest Parameters').first().json;\n\nconst nodes = Array.isArray(graphSnap.nodes) ? graphSnap.nodes : [];\nconst edges = Array.isArray(graphSnap.edges) ? graphSnap.edges : [];\nconst clusters = Array.isArray(graphSnap.clusters) ? graphSnap.clusters : [];\nconst processes = Array.isArray(graphSnap.processes) ? graphSnap.processes : [];\n\n// Compute cluster map & cross-cluster coupling\nconst nodeCluster = new Map();\nconst inboundDegree = new Map();\nconst nodeNameById = new Map();\nfor (const n of nodes) {\n  if (n.cluster_id) nodeCluster.set(n.id, n.cluster_id);\n  nodeNameById.set(n.id, `${n.qualified_name || n.name} (${n.file_path}:${n.start_line})`);\n}\n\nlet crossClusterEdges = 0;\nfor (const e of edges) {\n  inboundDegree.set(e.target_id, (inboundDegree.get(e.target_id) || 0) + 1);\n  const srcC = nodeCluster.get(e.source_id);\n  const dstC = nodeCluster.get(e.target_id);\n  if (srcC && dstC && srcC !== dstC) {\n    crossClusterEdges += 1;\n  }\n}\n\nconst crossClusterCouplingRatio = edges.length > 0\n  ? Number((crossClusterEdges / edges.length).toFixed(4))\n  : 0;\n\nconst lowCohesionClusters = clusters\n  .filter((c) => Number(c.cohesion_score ?? 1) < 0.45)\n  .sort((a, b) => Number(a.cohesion_score ?? 0) - Number(b.cohesion_score ?? 0))\n  .slice(0, 8);\n\nconst godSymbolHotspots = [...inboundDegree.entries()]\n  .filter(([, deg]) => deg >= 10)\n  .sort((a, b) => b[1] - a[1])\n  .slice(0, 10)\n  .map(([id, inDegree]) => ({\n    symbol: nodeNameById.get(id) || id,\n    inbound_dependents: inDegree\n  }));\n\n// Persist baseline in workflow static data to compute true run-over-run architecture deltas\nconst staticData = $getWorkflowStaticData('global');\nconst prev = staticData.lastArchitectureSnapshot ?? null;\nconst currentSummary = {\n  timestamp: new Date().toISOString(),\n  total_nodes: Number(indexStats.nodes ?? nodes.length),\n  total_edges: Number(indexStats.edges ?? edges.length),\n  total_clusters: Number(indexStats.clusters ?? clusters.length),\n  total_processes: Number(indexStats.processes ?? processes.length),\n  cross_cluster_coupling_ratio: crossClusterCouplingRatio\n};\nstaticData.lastArchitectureSnapshot = currentSummary;\n\nconst deltaFromPrevious = prev ? {\n  delta_nodes: currentSummary.total_nodes - prev.total_nodes,\n  delta_edges: currentSummary.total_edges - prev.total_edges,\n  delta_clusters: currentSummary.total_clusters - prev.total_clusters,\n  delta_coupling_ratio: Number((currentSummary.cross_cluster_coupling_ratio - prev.cross_cluster_coupling_ratio).toFixed(4)),\n  previous_timestamp: prev.timestamp\n} : null;\n\nreturn [{\n  json: {\n    trigger_kind: syncMeta.trigger_kind,\n    repo_id: syncMeta.repo_id,\n    incremental_index: {\n      files_indexed: indexStats.files_indexed ?? 0,\n      files_skipped: indexStats.files_skipped ?? 0,\n      duration_ms: indexStats.duration_ms ?? 0,\n      language_breakdown: indexStats.language_breakdown ?? graphSnap.language_breakdown ?? {}\n    },\n    architecture_metrics: currentSummary,\n    delta_from_previous: deltaFromPrevious,\n    low_cohesion_clusters: lowCohesionClusters,\n    god_symbol_hotspots: godSymbolHotspots,\n    recent_change_risk: changeDelta.risk_level ?? changeDelta.impact?.risk_level ?? 'LOW',\n    recent_changed_files: changeDelta.changed_files ?? [],\n    affected_tests: changeDelta.affected_tests ?? []\n  }\n}];"
+      },
+      "id": "d4000004-0004-4000-8000-000000000009",
+      "name": "Compute Cluster & Tech-Debt Delta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1500,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Generate a crisp VibeGraph Architecture & Tech-Debt Delta Digest in Markdown from the following incremental re-index and Code Property Graph metrics:\n\n{{ JSON.stringify($json, null, 2) }}\n\nInclude:\n1. **Incremental Sync Telemetry** (`files_indexed` vs `files_skipped`, `duration_ms`, polyglot `language_breakdown`).\n2. **Graph Topology & Run-over-Run Delta** (nodes, edges, functional clusters, execution flows, cross-cluster coupling ratio delta).\n3. **Architecture Drift & Low-Cohesion Cluster Warnings** (`low_cohesion_clusters` and `god_symbol_hotspots`).\n4. **Top 3 Concrete Refactoring / Modularization Actions** for the engineering team this sprint.",
+        "options": {
+          "systemMessage": "You are VibeGraph Principal Software Architect generating automated repository health and tech-debt digests. Be quantitative, concise, and cite exact cluster IDs, files, and symbols from the provided telemetry."
+        }
+      },
+      "id": "d4000004-0004-4000-8000-000000000010",
+      "name": "AI Architecture Digest Synthesizer",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1760,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "={{ $env.OPENAI_MODEL || 'gpt-4o-mini' }}",
+          "mode": "id"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "d4000004-0004-4000-8000-000000000011",
+      "name": "Architecture Digest LLM",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1760,
+        740
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "openai-default-cred",
+          "name": "OpenAI / Local Ollama Compatible"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ARCHITECTURE_DIGEST_WEBHOOK_URL || 'http://127.0.0.1:8585/api/v1/health' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ repo_id: $('Compute Cluster & Tech-Debt Delta').item.json.repo_id, trigger_kind: $('Compute Cluster & Tech-Debt Delta').item.json.trigger_kind, metrics: $('Compute Cluster & Tech-Debt Delta').item.json.architecture_metrics, delta: $('Compute Cluster & Tech-Debt Delta').item.json.delta_from_previous, digest_markdown: $json.output }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "d4000004-0004-4000-8000-000000000012",
+      "name": "Dispatch Digest to Slack / Governance Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2080,
+        500
+      ],
+      "continueOnFail": true
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Git Push Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Sync & Digest Parameters",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Architecture Digest Cron": {
+      "main": [
+        [
+          {
+            "node": "Normalize Sync & Digest Parameters",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "VibeGraph Live Drift & Risk SSE Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize Sync & Digest Parameters",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Sync & Digest Parameters": {
+      "main": [
+        [
+          {
+            "node": "VibeGraph: Incremental Re-Index",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "VibeGraph: Incremental Re-Index": {
+      "main": [
+        [
+          {
+            "node": "VibeGraph: Commit Window Change Delta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "VibeGraph: Commit Window Change Delta": {
+      "main": [
+        [
+          {
+            "node": "Fetch Low-RAM Graph & Cluster Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Low-RAM Graph & Cluster Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Compute Cluster & Tech-Debt Delta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Cluster & Tech-Debt Delta": {
+      "main": [
+        [
+          {
+            "node": "AI Architecture Digest Synthesizer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Architecture Digest LLM": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Architecture Digest Synthesizer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Architecture Digest Synthesizer": {
+      "main": [
+        [
+          {
+            "node": "Dispatch Digest to Slack / Governance Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "44444444-4444-4444-8444-444444444404",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "vibegraph-next-n8n-suite"
+  },
+  "tags": [
+    {
+      "name": "vibegraph"
+    },
+    {
+      "name": "git-sync"
+    },
+    {
+      "name": "architecture-governance"
+    }
+  ]
+}
